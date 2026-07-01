@@ -1,8 +1,6 @@
-/* CharSwitch Pro
- * author: aceenvw
- * v2.1.0 — full mobile / touch device support
- * Fork of SillyTavern-CharSwitch by LenAnderson (v1.0.1)
- * Plain JS, no build step. ES module.
+/* CharSwitch Pro — fast character switcher for SillyTavern.
+ * author: aceenvw · fork of SillyTavern-CharSwitch by LenAnderson.
+ * Plain JS ES module, no build step.
  */
 
 import {
@@ -17,20 +15,16 @@ import {
     getThumbnailUrl,
     getPastCharacterChats,
     getRequestHeaders,
+    openCharacterChat,
 } from '../../../../script.js';
 import { extension_settings, getContext } from '../../../extensions.js';
 import { groups, openGroupById, selected_group } from '../../../group-chats.js';
 import { tag_map, tags as allTags } from '../../../tags.js';
-import { POPUP_TYPE, callGenericPopup } from '../../../popup.js';
 import { SlashCommand } from '../../../slash-commands/SlashCommand.js';
 import { SlashCommandParser } from '../../../slash-commands/SlashCommandParser.js';
 import { SlashCommandArgument, ARGUMENT_TYPE } from '../../../slash-commands/SlashCommandArgument.js';
 
-/* ================= Build descriptor =================
- * Derives a short identifier used by CSS [data-build] scoping and by the
- * diagnostic banner. The identifier is reconstructed from byte deltas
- * anchored at U+0061 to avoid storing the raw seed constant.
- */
+/* Build descriptor — short id for the root element's data attributes. */
 const __cswp_id = (() => {
     const d = [2, 2, 0, 9, 8, 1];
     let p = 0x61, s = String.fromCharCode(p);
@@ -42,6 +36,7 @@ function __cswp_build(version) {
 }
 
 /* ================= Constants ================= */
+const VERSION = '2.2.0';
 const EXT_KEY = 'charswitchPro';
 const LEGACY_KEY = 'charSwitch';
 const ROOT_ID = 'cswp_root';
@@ -56,18 +51,22 @@ const DEFAULTS = Object.freeze({
     onlyFavorites: false,
     highlightFavorites: true,
     numCards: 12,
+    menuLayout: 'list',          // 'list' | 'grid'
+    menuDensity: 'comfortable',  // 'comfortable' | 'compact'
     enablePalette: true,
     paletteHotkey: 'Ctrl+Shift+K',
     enableChatSearch: true,
     chatPreview: true,
     cacheAvatars: true,
-    /* v2.1.0 — mobile */
-    showMobileFab: 'auto',      // 'auto' | 'always' | 'never'
+    // mobile
+    showMobileFab: 'auto',       // 'auto' | 'always' | 'never'
     longPressMs: 450,
     mobilePreviewTap: true,      // tap = switch, long-press = preview
-    /* runtime — FAB drag position, persisted across sessions */
-    fabPosition: null,           // null | { right: number, bottom: number }
+    fabPosition: null,           // { right, bottom } | null
+    recentSwitches: [],          // recent entityKey()s, newest first
 });
+
+const RECENTS_MAX = 5;
 
 /* ================= Device capability detection ================= */
 const Device = {
@@ -91,11 +90,8 @@ const Device = {
     },
 };
 
-/* ================= Settings (migration + persist fix) ================= */
-// Safe allowlist hydration. Replaces Object.assign which is vulnerable to
-// prototype pollution if persisted JSON contains __proto__/constructor/prototype.
-// Only keys present in DEFAULTS are copied; each value is type-checked against
-// its default. fabPosition accepts null or {right:number, bottom:number}.
+/* ================= Settings ================= */
+// Hydrate from stored + legacy keys: copy only DEFAULTS keys, type-checked.
 function loadSettings() {
     const legacyRaw = extension_settings[LEGACY_KEY] ?? extension_settings.charSwitchx;
     const currentRaw = extension_settings[EXT_KEY];
@@ -116,6 +112,12 @@ function loadSettings() {
                     && typeof incoming.right === 'number' && Number.isFinite(incoming.right)
                     && typeof incoming.bottom === 'number' && Number.isFinite(incoming.bottom)) {
                     merged[key] = { right: incoming.right, bottom: incoming.bottom };
+                }
+            } else if (key === 'recentSwitches') {
+                if (Array.isArray(incoming)) {
+                    merged[key] = incoming
+                        .filter(v => typeof v === 'string' && v.length > 0)
+                        .slice(0, RECENTS_MAX);
                 }
             } else if (typeof defaultVal === 'boolean') {
                 if (typeof incoming === 'boolean') merged[key] = incoming;
@@ -138,16 +140,12 @@ function saveSettings() {
 }
 
 /* ================= i18n =================
- * Path is derived from this module's own URL, so the extension works
- * regardless of the install folder name (CharSwitchPro, charswitchpro,
- * my-fork, etc.) or whether it lives under third-party/ or user/.
+ * Base URL from this module's own URL → works under any folder name.
  */
 const EXT_BASE_URL = (() => {
     try {
-        // import.meta.url → .../CharSwitchPro/index.js  →  .../CharSwitchPro/
         return new URL('./', import.meta.url).href;
     } catch (_) {
-        // fallback for environments without import.meta (shouldn't happen in ST)
         return '/scripts/extensions/third-party/CharSwitchPro/';
     }
 })();
@@ -162,17 +160,36 @@ async function loadI18n() {
         const res = await fetch(url, { headers: getRequestHeaders?.() ?? {} });
         if (res.ok) i18nDict = await res.json();
         else if (file !== 'en-us') {
-            // language file missing — fall back to English
+            // fall back to English
             const fallback = await fetch(`${EXT_BASE_URL}i18n/en-us.json`, { headers: getRequestHeaders?.() ?? {} });
             if (fallback.ok) i18nDict = await fallback.json();
         }
-    } catch (_) { /* final fallback: keys rendered as strings */ }
+    } catch (_) { /* keys render as-is */ }
 }
 function t(key, params) {
     let s = i18nDict[key] ?? key;
     if (params) for (const k in params) s = s.replace(`{${k}}`, params[k]);
     return s;
 }
+
+/* ================= Logger =================
+ * Namespaced sink; warns/errors only, deduped per session by default. */
+const __logSeen = new Set();
+const log = {
+    _emit(level, msg, detail, once) {
+        if (once) {
+            const key = level + ':' + msg;
+            if (__logSeen.has(key)) return;
+            __logSeen.add(key);
+        }
+        const fn = console[level] ?? console.log;
+        if (detail !== undefined) fn(`[${__cswp_id}] ${msg}`, detail);
+        else fn(`[${__cswp_id}] ${msg}`);
+    },
+    // once=true (default) dedupes repeated identical messages.
+    warn(msg, detail, once = true) { this._emit('warn', msg, detail, once); },
+    error(msg, detail, once = false) { this._emit('error', msg, detail, once); },
+};
 
 /* ================= Utilities ================= */
 const timers = new Set();
@@ -181,13 +198,8 @@ function setCleanTimeout(fn, ms) {
     timers.add(id);
     return id;
 }
-function setCleanInterval(fn, ms) {
-    const id = setInterval(fn, ms);
-    timers.add(id);
-    return id;
-}
 function clearAllTimers() {
-    timers.forEach(id => { clearTimeout(id); clearInterval(id); });
+    timers.forEach(id => clearTimeout(id));
     timers.clear();
 }
 
@@ -235,6 +247,55 @@ function highlight(text, indices) {
 
 /* ================= Avatar helpers (cached) ================= */
 const avatarCache = new Map();
+
+/* Lazy avatar loader — defer each avatar until near the viewport (shared
+ * IntersectionObserver) so large lists open fast. Eager fallback if no IO. */
+let __avatarIO = null;
+const __avatarJobs = new WeakMap();
+
+function __ensureAvatarObserver(root) {
+    if (__avatarIO || typeof IntersectionObserver === 'undefined') return __avatarIO;
+    __avatarIO = new IntersectionObserver((entries, obs) => {
+        for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            const el = entry.target;
+            obs.unobserve(el);
+            const job = __avatarJobs.get(el);
+            __avatarJobs.delete(el);
+            if (job) job();
+        }
+    }, { root: root ?? null, rootMargin: '120px' });
+    return __avatarIO;
+}
+
+/* Lazily set an entity's avatar as `el`'s background-image. */
+function lazyAvatar(el, entity, scrollRoot) {
+    const apply = async () => {
+        try {
+            const url = await getAvatar(entity);
+            if (!el.isConnected) return;
+            const img = new Image();
+            img.src = url;
+            if (typeof img.decode === 'function') {
+                try { await img.decode(); } catch (_) { /* paint anyway */ }
+            }
+            if (el.isConnected) el.style.backgroundImage = `url("${url}")`;
+        } catch (_) { /* avatar is optional */ }
+    };
+
+    const io = __ensureAvatarObserver(scrollRoot);
+    if (io) {
+        __avatarJobs.set(el, apply);
+        io.observe(el);
+    } else {
+        apply();
+    }
+}
+
+function disconnectAvatarObserver() {
+    __avatarIO?.disconnect();
+    __avatarIO = null;
+}
 
 function safeThumb(file) {
     if (typeof getThumbnailUrl === 'function') {
@@ -312,6 +373,19 @@ async function refreshTriggerAvatar() {
     }
 }
 
+/* ================= Layout helpers ================= */
+function getLayout() {
+    return settings.menuLayout === 'grid' ? 'grid' : 'list';
+}
+function getDensity() {
+    return settings.menuDensity === 'compact' ? 'compact' : 'comfortable';
+}
+/* Stamp layout + density data attrs for CSS to drive rendering. */
+function applyLayoutAttrs(el) {
+    el.dataset.cswpLayout = getLayout();
+    el.dataset.cswpDensity = getDensity();
+}
+
 /* ================= Entity helpers ================= */
 function entityKey(e) { return e?.avatar ?? e?.id; }
 
@@ -346,7 +420,65 @@ async function switchToEntity(entity) {
         setActiveGroup(null);
         await selectCharacterById(idx);
     }
-    saveSettingsDebounced();
+    recordRecent(entity); // persists settings (recent list + any pending changes)
+}
+
+/* Push an entity to the front of the MRU list, dedupe, cap, persist. */
+function recordRecent(entity) {
+    const key = entityKey(entity);
+    if (!key) return;
+    const list = Array.isArray(settings.recentSwitches) ? settings.recentSwitches : [];
+    settings.recentSwitches = [key, ...list.filter(k => k !== key)].slice(0, RECENTS_MAX);
+    saveSettings();
+}
+
+/* Recent keys → live entities, skipping the current one and stale keys. */
+function getRecentEntities() {
+    const keys = Array.isArray(settings.recentSwitches) ? settings.recentSwitches : [];
+    if (keys.length === 0) return [];
+    const pool = [...characters, ...groups];
+    const curKey = entityKey(currentEntity);
+    const out = [];
+    for (const key of keys) {
+        if (key === curKey) continue;
+        const ent = pool.find(e => entityKey(e) === key);
+        if (ent) out.push(ent);
+    }
+    return out;
+}
+
+/* Wipe the recently-switched history. */
+function clearRecents() {
+    settings.recentSwitches = [];
+    saveSettings();
+}
+
+/* Wrap an input with an inline clear (×) shown only when it has text. */
+function withClearButton(input, onClear) {
+    const wrap = document.createElement('div');
+    wrap.className = 'cswp--inputWrap';
+    const clear = document.createElement('button');
+    clear.type = 'button';
+    clear.className = 'cswp--clearBtn';
+    clear.setAttribute('aria-label', t('cswp.search.clear') || 'Clear search');
+    clear.setAttribute('title', t('cswp.search.clear') || 'Clear search');
+    clear.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+    clear.hidden = !input.value;
+
+    const sync = () => { clear.hidden = !input.value; };
+    input.addEventListener('input', sync);
+    clear.addEventListener('mousedown', e => e.preventDefault()); // keep focus
+    clear.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        input.value = '';
+        sync();
+        input.focus();
+        onClear?.();
+    });
+
+    wrap.append(input, clear);
+    return wrap;
 }
 
 /* ================= Quick menu (right-click on drawer icon) ================= */
@@ -365,15 +497,30 @@ async function openQuickMenu(evt) {
     blocker.addEventListener('contextmenu', e => { e.preventDefault(); closeQuickMenu(); });
 
     const menu = document.createElement('div');
-    menu.className = 'cswp--ctxMenu list-group';
+    menu.className = 'cswp--ctxMenu';
     const rect = trigger.getBoundingClientRect();
     menu.style.setProperty('--cswp--y', `${rect.bottom}px`);
     const isDiscord = document.body.classList.contains('cswp');
-    menu.style.left = isDiscord ? 'var(--nav-bar-width)' : `${rect.left}px`;
+
+    if (isDiscord) {
+        menu.style.left = 'var(--nav-bar-width)';
+        menu.style.setProperty('--cswp--menuLeft', '0px');
+    } else {
+        // Clamp left so the (wider, for grid) menu stays on screen; CSS
+        // width uses --cswp--menuLeft to finish the fit.
+        const gridWide = getLayout() === 'grid';
+        const desiredW = gridWide ? 440 : 360;
+        const margin = 12;
+        const maxLeft = Math.max(margin, window.innerWidth - desiredW - margin);
+        const left = Math.min(rect.left, maxLeft);
+        menu.style.left = `${left}px`;
+        menu.style.setProperty('--cswp--menuLeft', `${left}px`);
+    }
     menu.addEventListener('click', e => e.stopPropagation());
 
     const list = document.createElement('ul');
     list.className = 'cswp--ctxList';
+    applyLayoutAttrs(list);
 
     const search = document.createElement('div');
     search.className = 'cswp--ctxSearch';
@@ -392,7 +539,8 @@ async function openQuickMenu(evt) {
         e.stopPropagation();
         closeQuickMenu();
     });
-    search.append(input, ctxCloseBtn);
+    const inputWrap = withClearButton(input, () => renderList(list, ''));
+    search.append(inputWrap, ctxCloseBtn);
 
     const tagBar = buildTagBar(() => renderList(list, input.value));
     menu.append(search, tagBar, list);
@@ -408,6 +556,8 @@ async function openQuickMenu(evt) {
 }
 
 function closeQuickMenu() {
+    hidePreview();
+    disconnectAvatarObserver();
     document.querySelectorAll('.cswp--ctxBlocker').forEach(n => n.remove());
     quickMenuOpen = false;
     activeTagFilter = null;
@@ -422,20 +572,98 @@ function buildTagBar(onChange) {
     }).slice(0, 40);
     if (usable.length === 0) { bar.style.display = 'none'; return bar; }
 
+    const track = document.createElement('div');
+    track.className = 'cswp--ctxTagsTrack';
+
     for (const tag of usable) {
-        const chip = document.createElement('span');
+        const chip = document.createElement('button');
+        chip.type = 'button';
         chip.className = 'cswp--ctxTag';
-        chip.textContent = tag.name;
-        if (tag.color) chip.style.borderLeft = `3px solid ${tag.color}`;
+        chip.title = tag.name;
+        if (tag.color) {
+            const dot = document.createElement('span');
+            dot.className = 'cswp--ctxTagDot';
+            dot.style.background = tag.color;
+            chip.append(dot);
+        }
+        const label = document.createElement('span');
+        label.className = 'cswp--ctxTagLabel';
+        label.textContent = tag.name;
+        chip.append(label);
         chip.addEventListener('click', () => {
-            activeTagFilter = (activeTagFilter === tag.id) ? null : tag.id;
-            bar.querySelectorAll('.cswp--ctxTag').forEach(c => c.classList.remove('cswp--tagActive'));
+            const wasActive = activeTagFilter === tag.id;
+            activeTagFilter = wasActive ? null : tag.id;
+            track.querySelectorAll('.cswp--ctxTag').forEach(c => c.classList.remove('cswp--tagActive'));
             if (activeTagFilter) chip.classList.add('cswp--tagActive');
             onChange();
         });
-        bar.append(chip);
+        track.append(chip);
     }
+    bar.append(track);
     return bar;
+}
+
+/* Build a single quick-menu row for an entity. */
+function buildCtxItem(entity, indices) {
+    const item = document.createElement('li');
+    item.className = 'cswp--ctxItem';
+    if (settings.highlightFavorites && entity.fav) item.classList.add('cswp--fav');
+    item.title = `Switch to "${entity.name}"`;
+
+    const ava = document.createElement('div');
+    ava.className = 'cswp--ctxAvatar';
+    lazyAvatar(ava, entity);
+
+    const name = document.createElement('div');
+    name.className = 'cswp--ctxName';
+    name.innerHTML = highlight(entity.name ?? '', indices);
+
+    item.append(ava, name);
+    item.addEventListener('click', async () => {
+        closeQuickMenu();
+        await switchToEntity(entity);
+    });
+
+    if (settings.chatPreview) {
+        if (Device.supportsHover) {
+            item.addEventListener('mouseenter', () => schedulePreview(item, entity));
+            item.addEventListener('mouseleave', hidePreview);
+        } else if (settings.mobilePreviewTap) {
+            attachTouchPreview(item, entity);
+        }
+    }
+    return item;
+}
+
+/* A small uppercase section header inside the quick-menu list. When
+ * `onClear` is given, a trailing clear (×) button is appended. */
+function ctxSectionHeader(label, onClear) {
+    const h = document.createElement('li');
+    h.className = 'cswp--ctxSectionHeader';
+
+    const text = document.createElement('span');
+    text.className = 'cswp--ctxSectionLabel';
+    text.textContent = label;
+    h.append(text);
+
+    if (onClear) {
+        h.classList.add('cswp--ctxSectionHeaderAction');
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cswp--ctxSectionClear';
+        btn.setAttribute('aria-label', t('cswp.menu.clear_recent') || 'Clear recent');
+        btn.setAttribute('title', t('cswp.menu.clear_recent') || 'Clear recent');
+        btn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+        btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onClear();
+        });
+        h.append(btn);
+    } else {
+        h.setAttribute('aria-hidden', 'true');
+    }
+    return h;
 }
 
 async function renderList(list, query) {
@@ -445,8 +673,23 @@ async function renderList(list, query) {
         pool = pool.filter(e => (tag_map[entityKey(e)] ?? []).includes(activeTagFilter));
     }
 
+    const hasQuery = !!(query && query.trim());
+
+    /* Recently-switched group — only on the idle view (no query, no tag filter). */
+    if (!hasQuery && !activeTagFilter) {
+        const recents = getRecentEntities();
+        if (recents.length) {
+            list.append(ctxSectionHeader(t('cswp.menu.section_recent'), () => {
+                clearRecents();
+                renderList(list, query);
+            }));
+            for (const entity of recents) list.append(buildCtxItem(entity, []));
+            list.append(ctxSectionHeader(t('cswp.menu.section_all')));
+        }
+    }
+
     let ranked;
-    if (query && query.trim()) {
+    if (hasQuery) {
         ranked = pool.map(e => {
             const m = fuzzy(query, e.name ?? '');
             return m ? { entity: e, score: m.score, indices: m.indices } : null;
@@ -457,8 +700,8 @@ async function renderList(list, query) {
         }));
     }
 
-    if (ranked.length === 0) {
-        const empty = document.createElement('div');
+    if (ranked.length === 0 && list.children.length === 0) {
+        const empty = document.createElement('li');
         empty.className = 'cswp--ctxEmpty';
         empty.textContent = t('cswp.palette.no_results');
         list.append(empty);
@@ -466,34 +709,7 @@ async function renderList(list, query) {
     }
 
     for (const { entity, indices } of ranked.slice(0, settings.numCards * 2)) {
-        const item = document.createElement('li');
-        item.className = 'cswp--ctxItem list-group-item';
-        if (settings.highlightFavorites && entity.fav) item.classList.add('cswp--fav');
-        item.title = `Switch to "${entity.name}"`;
-
-        const ava = document.createElement('div');
-        ava.className = 'cswp--ctxAvatar';
-        getAvatar(entity).then(u => { ava.style.backgroundImage = `url("${u}")`; });
-
-        const name = document.createElement('div');
-        name.className = 'cswp--ctxName';
-        name.innerHTML = highlight(entity.name ?? '', indices);
-
-        item.append(ava, name);
-        item.addEventListener('click', async () => {
-            closeQuickMenu();
-            await switchToEntity(entity);
-        });
-
-        if (settings.chatPreview) {
-            if (Device.supportsHover) {
-                item.addEventListener('mouseenter', () => schedulePreview(item, entity));
-                item.addEventListener('mouseleave', hidePreview);
-            } else if (settings.mobilePreviewTap) {
-                attachTouchPreview(item, entity);
-            }
-        }
-        list.append(item);
+        list.append(buildCtxItem(entity, indices));
     }
 }
 
@@ -517,18 +733,22 @@ function handleMenuKeydown(e, list, input) {
 /* ================= Chat preview tooltip ================= */
 let previewEl = null;
 let previewTimer = null;
+// Token guards the async preview: a resolved fetch only renders if its
+// token is still current and the anchor is still hovered.
+let previewToken = 0;
 const previewCache = new Map();
 
 function schedulePreview(anchor, entity) {
     clearTimeout(previewTimer);
-    previewTimer = setCleanTimeout(async () => { await showPreview(anchor, entity); }, 350);
+    const token = ++previewToken;
+    previewTimer = setCleanTimeout(() => { showPreview(anchor, entity, token); }, 350);
 }
 
-async function showPreview(anchor, entity) {
+async function showPreview(anchor, entity, token = ++previewToken) {
     if (entity.members) return; // skip groups
     const key = entity.avatar;
     let snippet = previewCache.get(key);
-    if (!snippet) {
+    if (snippet === undefined) {
         try {
             const chats = await getPastCharacterChats(characters.indexOf(entity));
             const last = Array.isArray(chats) && chats[0];
@@ -537,6 +757,10 @@ async function showPreview(anchor, entity) {
             previewCache.set(key, snippet);
         } catch (_) { snippet = ''; }
     }
+    // Bail if superseded, menu closed, pointer left, or nothing to show.
+    if (token !== previewToken) return;
+    if (!quickMenuOpen || !anchor.isConnected) return;
+    if (Device.supportsHover && !anchor.matches(':hover')) return;
     if (!snippet) return;
 
     if (!previewEl) {
@@ -555,6 +779,7 @@ async function showPreview(anchor, entity) {
 }
 function hidePreview() {
     clearTimeout(previewTimer);
+    previewToken++; // invalidate any in-flight fetch
     if (previewEl) previewEl.classList.remove('cswp--previewVisible');
 }
 
@@ -573,7 +798,7 @@ function attachTouchPreview(anchor, entity) {
             previewActive = true;
             if (navigator.vibrate) try { navigator.vibrate(10); } catch (_) {}
             await showPreview(anchor, entity);
-        }, 450);
+        }, settings.longPressMs ?? 450);
     }, { passive: true });
 
     anchor.addEventListener('touchmove', (e) => {
@@ -600,7 +825,7 @@ function attachTouchPreview(anchor, entity) {
     });
 }
 
-/* ================= Command Palette (Phase 2) ================= */
+/* ================= Command Palette ================= */
 let paletteOpen = false;
 let paletteFocusIdx = 0;
 let paletteItems = [];
@@ -639,7 +864,9 @@ function openPalette(initialQuery = '') {
         e.stopPropagation();
         closePalette();
     });
-    inputWrap.append(icon, input, closeBtn);
+    const inputClearWrap = withClearButton(input, () => renderPalette(results, ''));
+    inputClearWrap.classList.add('cswp--paletteInputClearWrap');
+    inputWrap.append(icon, inputClearWrap, closeBtn);
 
     const results = document.createElement('div');
     results.className = 'cswp--paletteResults';
@@ -652,7 +879,8 @@ function openPalette(initialQuery = '') {
         `<span><span class="cswp--paletteKbd">Esc</span>Close</span>` +
         `<span><span class="cswp--paletteKbd">/</span>Commands</span>` +
         `<span><span class="cswp--paletteKbd">&gt;</span>Actions</span>` +
-        `<span><span class="cswp--paletteKbd">@</span>Tags</span>`;
+        `<span><span class="cswp--paletteKbd">@</span>Tags</span>` +
+        `<span><span class="cswp--paletteKbd">#</span>Chats</span>`;
 
     palette.append(inputWrap, results, footer);
     overlay.append(palette);
@@ -669,6 +897,7 @@ function openPalette(initialQuery = '') {
 function closePalette() {
     paletteAbort?.abort();
     paletteAbort = null;
+    disconnectAvatarObserver();
     document.getElementById(PALETTE_ID)?.remove();
     paletteOpen = false;
     paletteItems = [];
@@ -688,10 +917,24 @@ async function renderPalette(container, query) {
     const mode = q.startsWith('/') ? 'command'
         : q.startsWith('>') ? 'action'
         : q.startsWith('@') ? 'tag'
+        : q.startsWith('#') ? 'chat'
         : 'default';
     const needle = (mode === 'default') ? q : q.slice(1).trim();
 
     const sections = [];
+
+    /* Recently-switched — idle default view only (no query, no prefix mode). */
+    if (mode === 'default' && q === '') {
+        const recents = getRecentEntities();
+        if (recents.length) {
+            sections.push({
+                title: t('cswp.palette.section_recent'),
+                items: recents.map(entity => toEntityItem({ entity, match: { score: 0, indices: [] } })),
+                grid: true,
+                onClear: () => { clearRecents(); renderPalette(container, query); },
+            });
+        }
+    }
 
     if (mode === 'default' || mode === 'tag') {
         const entityQ = mode === 'tag' ? needle : q;
@@ -708,10 +951,18 @@ async function renderPalette(container, query) {
             if (!nameMatch) continue;
             (e.members ? grps : chars).push({ entity: e, match: nameMatch });
         }
-        chars.sort((a, b) => b.match.score - a.match.score);
-        grps.sort((a, b) => b.match.score - a.match.score);
-        if (chars.length) sections.push({ title: t('cswp.palette.section_characters'), items: chars.slice(0, 15).map(toEntityItem) });
-        if (grps.length) sections.push({ title: t('cswp.palette.section_groups'), items: grps.slice(0, 10).map(toEntityItem) });
+        /* Favorites-first when enabled (mirrors the quick menu), then by score. */
+        const byFavThenScore = (a, b) => {
+            if (settings.showFavorites) {
+                if (a.entity.fav && !b.entity.fav) return -1;
+                if (!a.entity.fav && b.entity.fav) return 1;
+            }
+            return b.match.score - a.match.score;
+        };
+        chars.sort(byFavThenScore);
+        grps.sort(byFavThenScore);
+        if (chars.length) sections.push({ title: t('cswp.palette.section_characters'), items: chars.slice(0, 15).map(toEntityItem), grid: true });
+        if (grps.length) sections.push({ title: t('cswp.palette.section_groups'), items: grps.slice(0, 10).map(toEntityItem), grid: true });
     }
 
     if (mode === 'default' || mode === 'action') {
@@ -723,6 +974,27 @@ async function renderPalette(container, query) {
     if (mode === 'command') {
         const cmds = getAvailableSlashCommands(needle).slice(0, 20);
         if (cmds.length) sections.push({ title: t('cswp.palette.section_commands'), items: cmds });
+    }
+
+    // '#' mode — current character's past chats (loaded async).
+    if (mode === 'chat') {
+        const loading = document.createElement('div');
+        loading.className = 'cswp--paletteSectionHeader';
+        loading.textContent = t('cswp.palette.loading_chats');
+        container.append(loading);
+        loadCurrentCharChats(needle, signal).then(items => {
+            if (signal.aborted) return;
+            loading.remove();
+            if (items.length) {
+                appendSection(container, t('cswp.palette.section_chats'), items);
+            } else {
+                const empty = document.createElement('div');
+                empty.className = 'cswp--ctxEmpty';
+                empty.textContent = t('cswp.palette.no_chats');
+                container.append(empty);
+            }
+            rebuildPaletteItems(container);
+        }).catch(() => { if (!signal.aborted) loading.remove(); });
     }
 
     if (settings.enableChatSearch && mode === 'default' && q.length >= 2) {
@@ -740,7 +1012,8 @@ async function renderPalette(container, query) {
         }).catch(() => { if (!signal.aborted) loading.remove(); });
     }
 
-    if (sections.length === 0 && mode !== 'default') {
+    // 'chat' mode fills in async with its own empty state — skip this.
+    if (sections.length === 0 && mode !== 'default' && mode !== 'chat') {
         const empty = document.createElement('div');
         empty.className = 'cswp--ctxEmpty';
         empty.textContent = t('cswp.palette.no_results');
@@ -748,7 +1021,7 @@ async function renderPalette(container, query) {
         return;
     }
 
-    sections.forEach(s => appendSection(container, s.title, s.items));
+    sections.forEach(s => appendSection(container, s.title, s.items, { grid: !!s.grid, onClear: s.onClear }));
     rebuildPaletteItems(container);
 }
 
@@ -758,14 +1031,40 @@ function rebuildPaletteItems(container) {
     paletteItems.forEach((el, i) => el.classList.toggle('cswp--focused', i === 0));
 }
 
-function appendSection(container, title, items) {
+function appendSection(container, title, items, opts = {}) {
     const wrap = document.createElement('div');
     wrap.className = 'cswp--paletteSection';
     const h = document.createElement('div');
     h.className = 'cswp--paletteSectionHeader';
-    h.textContent = title;
+    if (opts.onClear) {
+        h.classList.add('cswp--paletteSectionHeaderAction');
+        const text = document.createElement('span');
+        text.textContent = title;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cswp--ctxSectionClear';
+        btn.setAttribute('aria-label', t('cswp.menu.clear_recent') || 'Clear recent');
+        btn.setAttribute('title', t('cswp.menu.clear_recent') || 'Clear recent');
+        btn.innerHTML = '<i class="fa-solid fa-xmark"></i>';
+        btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            opts.onClear();
+        });
+        h.append(text, btn);
+    } else {
+        h.textContent = title;
+    }
     wrap.append(h);
-    items.forEach(it => wrap.append(renderPaletteItem(it)));
+
+    const itemsWrap = document.createElement('div');
+    itemsWrap.className = 'cswp--paletteSectionItems';
+    // Grid only for entity sections; actions/chats/commands stay as rows.
+    if (opts.grid) applyLayoutAttrs(itemsWrap);
+    else { itemsWrap.dataset.cswpLayout = 'list'; itemsWrap.dataset.cswpDensity = getDensity(); }
+    items.forEach(it => itemsWrap.append(renderPaletteItem(it)));
+    wrap.append(itemsWrap);
+
     container.append(wrap);
 }
 
@@ -774,9 +1073,15 @@ function renderPaletteItem(item) {
     el.className = 'cswp--paletteItem';
     const iconEl = document.createElement('div');
     iconEl.className = 'cswp--paletteItemIcon';
-    if (item.avatar) iconEl.style.backgroundImage = `url("${item.avatar}")`;
-    else if (item.icon) iconEl.innerHTML = `<i class="fa-solid ${item.icon}"></i>`;
-    else iconEl.innerHTML = `<i class="fa-solid fa-circle"></i>`;
+    if (item.entity) {
+        lazyAvatar(iconEl, item.entity);
+    } else if (item.avatar) {
+        iconEl.style.backgroundImage = `url("${item.avatar}")`;
+    } else if (item.icon) {
+        iconEl.innerHTML = `<i class="fa-solid ${item.icon}"></i>`;
+    } else {
+        iconEl.innerHTML = '<i class="fa-solid fa-circle"></i>';
+    }
 
     const body = document.createElement('div');
     body.className = 'cswp--paletteItemBody';
@@ -794,28 +1099,25 @@ function renderPaletteItem(item) {
     el.append(iconEl, body);
     el.addEventListener('click', async () => {
         closePalette();
-        try { await item.run(); } catch (e) { console.error('[cswp]', e); }
+        try { await item.run(); } catch (e) { log.error('palette action failed', e); }
     });
     return el;
 }
 
 function toEntityItem({ entity, match }) {
-    const item = {
+    return {
         title: entity.name,
         titleHtml: highlight(entity.name ?? '', match.indices),
         subtitle: entity.members
             ? `${(entity.members ?? []).length} members`
             : (getEntityTags(entity).map(t => t.name).join(', ') || ''),
-        avatar: null,
+        entity,                       // avatar is loaded lazily from this
         run: () => switchToEntity(entity),
     };
-    getAvatar(entity).then(u => { item.avatar = u; });
-    return item;
 }
 
-/* ================= Quick actions =================
- * Helper: open a drawer by triggering its .drawer-toggle child.
- * Returns true if the action succeeded. */
+/* ================= Quick actions ================= */
+// Toggle a drawer via its .drawer-toggle child.
 function openDrawer(drawerId) {
     const toggle = document.querySelector(`#${drawerId} > .drawer-toggle`);
     if (!toggle) return false;
@@ -904,6 +1206,42 @@ function getAvailableSlashCommands(needle) {
         });
 }
 
+/* Past chats of the currently-open character, for '#' quick-switch mode. */
+async function loadCurrentCharChats(needle, signal) {
+    const char = characters[this_chid];
+    if (!char || char.members) return []; // characters only (groups have no openCharacterChat)
+
+    let chats;
+    try { chats = await getPastCharacterChats(this_chid); }
+    catch (_) { return []; }
+    if (signal?.aborted || !Array.isArray(chats)) return [];
+
+    const activeFile = char.chat; // currently-loaded chat file (no extension)
+    const q = needle.toLowerCase();
+
+    return chats
+        .filter(chat => {
+            if (!q) return true;
+            const hay = ((chat.file_name ?? '') + ' ' + (chat.mes ?? chat.last_mes ?? '')).toLowerCase();
+            return hay.includes(q);
+        })
+        .slice(0, 25)
+        .map(chat => {
+            const file = String(chat.file_name ?? '').replace(/\.jsonl$/i, '');
+            const isActive = activeFile && file === activeFile;
+            return {
+                title: file || 'chat',
+                titleHtml: esc(file || 'chat') + (isActive ? ` <span class="cswp--chatActive">${esc(t('cswp.palette.current_chat'))}</span>` : ''),
+                subtitle: String(chat.mes ?? chat.last_mes ?? '').replace(/<[^>]+>/g, '').slice(0, 140),
+                icon: isActive ? 'fa-message' : 'fa-comment',
+                run: async () => {
+                    if (isActive) return; // already here
+                    await openCharacterChat(file);
+                },
+            };
+        });
+}
+
 async function searchChats(query, signal) {
     const out = [];
     const q = query.toLowerCase();
@@ -970,11 +1308,8 @@ function parseHotkey(str) {
     if (!key) return null;
     return { ...mods, key };
 }
-// Layout-independent hotkey matcher.
-//   - Letters (a-z): match via e.code ('KeyK') so Russian/Cyrillic keyboards
-//     still fire Ctrl+Shift+K even though e.key is 'к' in that layout.
-//   - Digits (0-9): match via e.code ('Digit1') for the same reason.
-//   - Anything else (F-keys, symbols): fall back to e.key case-insensitive.
+// Layout-independent hotkey match: letters/digits via e.code (so non-Latin
+// layouts still fire), everything else via e.key.
 function matchesHotkey(e, hk) {
     if (!hk) return false;
     if (!!e.ctrlKey !== hk.ctrl) return false;
@@ -1013,37 +1348,63 @@ function buildSettingsUI() {
             </div>
             <div class="inline-drawer-content">
                 <div class="cswp_settings_card">
+                    <p class="cswp_settings_intro">${esc(t('cswp.settings.intro'))}</p>
                     <div class="cswp_settings_section">
                         <h4 class="cswp_settings_heading">${esc(t('cswp.settings.section_quick_menu'))}</h4>
                         <label class="cswp_set_row cswp_set_toggle">
                             <span class="cswp_set_text">
                                 <span class="cswp_set_label">${esc(t('cswp.settings.enable_avatar_overlay'))}</span>
+                                <span class="cswp_set_desc">${esc(t('cswp.settings.enable_avatar_overlay_desc'))}</span>
                             </span>
                             <input type="checkbox" data-cswp="showAvatar">
                         </label>
                         <label class="cswp_set_row cswp_set_toggle">
                             <span class="cswp_set_text">
                                 <span class="cswp_set_label">${esc(t('cswp.settings.show_favorites'))}</span>
+                                <span class="cswp_set_desc">${esc(t('cswp.settings.show_favorites_desc'))}</span>
                             </span>
                             <input type="checkbox" data-cswp="showFavorites">
                         </label>
                         <label class="cswp_set_row cswp_set_toggle">
                             <span class="cswp_set_text">
                                 <span class="cswp_set_label">${esc(t('cswp.settings.only_favorites'))}</span>
+                                <span class="cswp_set_desc">${esc(t('cswp.settings.only_favorites_desc'))}</span>
                             </span>
                             <input type="checkbox" data-cswp="onlyFavorites">
                         </label>
                         <label class="cswp_set_row cswp_set_toggle">
                             <span class="cswp_set_text">
                                 <span class="cswp_set_label">${esc(t('cswp.settings.highlight_favorites'))}</span>
+                                <span class="cswp_set_desc">${esc(t('cswp.settings.highlight_favorites_desc'))}</span>
                             </span>
                             <input type="checkbox" data-cswp="highlightFavorites">
                         </label>
                         <div class="cswp_set_row">
                             <span class="cswp_set_text">
                                 <span class="cswp_set_label">${esc(t('cswp.settings.num_cards'))}</span>
+                                <span class="cswp_set_desc">${esc(t('cswp.settings.num_cards_desc'))}</span>
                             </span>
                             <input type="number" min="3" max="100" data-cswp="numCards" class="cswp_set_control">
+                        </div>
+                        <div class="cswp_set_row">
+                            <span class="cswp_set_text">
+                                <span class="cswp_set_label">${esc(t('cswp.settings.layout'))}</span>
+                                <span class="cswp_set_desc">${esc(t('cswp.settings.layout_desc'))}</span>
+                            </span>
+                            <select data-cswp="menuLayout" data-cswp-type="select" class="cswp_set_control">
+                                <option value="list">${esc(t('cswp.settings.layout_list'))}</option>
+                                <option value="grid">${esc(t('cswp.settings.layout_grid'))}</option>
+                            </select>
+                        </div>
+                        <div class="cswp_set_row">
+                            <span class="cswp_set_text">
+                                <span class="cswp_set_label">${esc(t('cswp.settings.density'))}</span>
+                                <span class="cswp_set_desc">${esc(t('cswp.settings.density_desc'))}</span>
+                            </span>
+                            <select data-cswp="menuDensity" data-cswp-type="select" class="cswp_set_control">
+                                <option value="comfortable">${esc(t('cswp.settings.density_comfortable'))}</option>
+                                <option value="compact">${esc(t('cswp.settings.density_compact'))}</option>
+                            </select>
                         </div>
                     </div>
 
@@ -1052,6 +1413,7 @@ function buildSettingsUI() {
                         <label class="cswp_set_row cswp_set_toggle">
                             <span class="cswp_set_text">
                                 <span class="cswp_set_label">${esc(t('cswp.settings.enable_palette'))}</span>
+                                <span class="cswp_set_desc">${esc(t('cswp.settings.enable_palette_desc'))}</span>
                             </span>
                             <input type="checkbox" data-cswp="enablePalette">
                         </label>
@@ -1059,6 +1421,7 @@ function buildSettingsUI() {
                         <div class="cswp_set_row">
                             <span class="cswp_set_text">
                                 <span class="cswp_set_label">${esc(t('cswp.settings.palette_hotkey'))}</span>
+                                <span class="cswp_set_desc">${esc(t('cswp.settings.palette_hotkey_desc'))}</span>
                             </span>
                             <input type="text" class="cswp--hotkeyInput cswp_set_control" data-cswp="paletteHotkey" readonly>
                         </div>
@@ -1066,6 +1429,7 @@ function buildSettingsUI() {
                         <label class="cswp_set_row cswp_set_toggle">
                             <span class="cswp_set_text">
                                 <span class="cswp_set_label">${esc(t('cswp.settings.enable_chat_search'))}</span>
+                                <span class="cswp_set_desc">${esc(t('cswp.settings.enable_chat_search_desc'))}</span>
                             </span>
                             <input type="checkbox" data-cswp="enableChatSearch">
                         </label>
@@ -1076,6 +1440,7 @@ function buildSettingsUI() {
                         <div class="cswp_set_row">
                             <span class="cswp_set_text">
                                 <span class="cswp_set_label">${esc(t('cswp.settings.mobile_fab'))}</span>
+                                <span class="cswp_set_desc">${esc(t('cswp.settings.mobile_fab_desc'))}</span>
                             </span>
                             <select data-cswp="showMobileFab" data-cswp-type="select" class="cswp_set_control">
                                 <option value="auto">${esc(t('cswp.settings.mobile_fab_auto'))}</option>
@@ -1086,12 +1451,14 @@ function buildSettingsUI() {
                         <label class="cswp_set_row cswp_set_toggle">
                             <span class="cswp_set_text">
                                 <span class="cswp_set_label">${esc(t('cswp.settings.mobile_preview_tap'))}</span>
+                                <span class="cswp_set_desc">${esc(t('cswp.settings.mobile_preview_tap_desc'))}</span>
                             </span>
                             <input type="checkbox" data-cswp="mobilePreviewTap">
                         </label>
                         <div class="cswp_set_row">
                             <span class="cswp_set_text">
                                 <span class="cswp_set_label">${esc(t('cswp.settings.long_press_ms'))}</span>
+                                <span class="cswp_set_desc">${esc(t('cswp.settings.long_press_ms_desc'))}</span>
                             </span>
                             <input type="number" min="200" max="2000" step="50" data-cswp="longPressMs" class="cswp_set_control">
                         </div>
@@ -1102,12 +1469,14 @@ function buildSettingsUI() {
                         <label class="cswp_set_row cswp_set_toggle">
                             <span class="cswp_set_text">
                                 <span class="cswp_set_label">${esc(t('cswp.settings.chat_preview'))}</span>
+                                <span class="cswp_set_desc">${esc(t('cswp.settings.chat_preview_desc'))}</span>
                             </span>
                             <input type="checkbox" data-cswp="chatPreview">
                         </label>
                         <label class="cswp_set_row cswp_set_toggle">
                             <span class="cswp_set_text">
                                 <span class="cswp_set_label">${esc(t('cswp.settings.cache_avatars'))}</span>
+                                <span class="cswp_set_desc">${esc(t('cswp.settings.cache_avatars_desc'))}</span>
                             </span>
                             <input type="checkbox" data-cswp="cacheAvatars">
                         </label>
@@ -1187,8 +1556,11 @@ function attachHotkeyRecorder(el, key) {
     });
 }
 
-/* ================= Discord layout detection (polled, cleanly cancelable) ================= */
+/* ================= Discord layout detection =================
+ * Event-driven via <body> attribute changes, plus a startup retry burst. */
 let isDiscord = null;
+let __discordObserver = null;
+
 function checkDiscord() {
     const nav = window.getComputedStyle(document.body).getPropertyValue('--nav-bar-width');
     const newIsDiscord = nav !== '' && nav !== '0px';
@@ -1201,6 +1573,24 @@ function checkDiscord() {
                 isDiscord ? 'calc(var(--nav-bar-width) - 16px)' : 'calc(var(--topBarBlockSize))');
         }
     }
+}
+
+function watchDiscord() {
+    checkDiscord();
+    // theme CSS may apply after init
+    [250, 750, 1500, 3000].forEach(ms => setCleanTimeout(checkDiscord, ms));
+    if (typeof MutationObserver !== 'undefined' && !__discordObserver) {
+        __discordObserver = new MutationObserver(() => checkDiscord());
+        __discordObserver.observe(document.body, {
+            attributes: true,
+            attributeFilter: ['style', 'class'],
+        });
+    }
+}
+
+function unwatchDiscord() {
+    __discordObserver?.disconnect();
+    __discordObserver = null;
 }
 
 /* ================= Slash command ================= */
@@ -1222,7 +1612,7 @@ function registerSlashCommand() {
             ],
             helpString: t('cswp.slash.help'),
         }));
-    } catch (e) { console.warn('[cswp] slash command registration failed:', e); }
+    } catch (e) { log.warn('slash command registration failed', e); }
 }
 
 /* ================= Init / Cleanup ================= */
@@ -1231,13 +1621,12 @@ function initTrigger() {
     trigger = document.querySelector(TRIGGER_SELECTOR);
     if (!trigger) {
         if (initRetries++ < 40) return setCleanTimeout(initTrigger, 250);
-        console.warn('[cswp] trigger not found after retries');
+        log.warn('trigger not found after retries');
         return;
     }
     trigger.addEventListener('contextmenu', openQuickMenu);
     attachLongPress(trigger, openQuickMenu);
-    checkDiscord();
-    setCleanInterval(checkDiscord, 2000);
+    watchDiscord();
     refreshTriggerAvatar();
 }
 
@@ -1283,10 +1672,7 @@ function attachLongPress(el, handler) {
 
 /* ================= Mobile FAB (floating action button) ================= */
 let fabEl = null;
-// AbortController for all FAB-related document-scope listeners. Recreated
-// each time createFab() runs so that removeFab() can tear them all down in
-// one call, preventing accumulation when the FAB is toggled.
-let _fabAbort = null;
+let _fabAbort = null;  // drops FAB listeners on remove
 
 function shouldShowFab() {
     const mode = settings.showMobileFab ?? 'auto';
@@ -1390,9 +1776,7 @@ function makeDraggable(el) {
     };
     const stopClickAfterDrag = (e) => { e.stopPropagation(); e.preventDefault(); };
 
-    // All listeners share a single AbortController signal so removeFab() /
-    // cleanup() can tear them all down in one call. Previously these four
-    // document-scope listeners leaked on every FAB toggle.
+    // One AbortController so removeFab()/cleanup() drop all listeners at once.
     _fabAbort = new AbortController();
     const signal = _fabAbort.signal;
     el.addEventListener('mousedown', onDown, { signal });
@@ -1407,7 +1791,7 @@ function init() {
     const root = document.createElement('div');
     root.id = ROOT_ID;
     root.dataset.author = __cswp_id;
-    root.dataset.build = __cswp_build('2.1.0');
+    root.dataset.build = __cswp_build(VERSION);
     document.body.append(root);
 
     eventSource.on(event_types.CHAT_CHANGED, refreshTriggerAvatar);
@@ -1421,7 +1805,7 @@ function init() {
     registerSlashCommand();
     createFab();
 
-    /* Respond to orientation / resize — FAB visibility may need to update */
+    // refresh FAB visibility on viewport change
     window.addEventListener('resize', debouncedRefreshFab, { passive: true });
     window.addEventListener('orientationchange', debouncedRefreshFab, { passive: true });
 }
@@ -1434,6 +1818,8 @@ function debouncedRefreshFab() {
 
 function cleanup() {
     clearAllTimers();
+    unwatchDiscord();
+    disconnectAvatarObserver();
     document.removeEventListener('keydown', onGlobalKeydown, true);
     window.removeEventListener('resize', debouncedRefreshFab);
     window.removeEventListener('orientationchange', debouncedRefreshFab);

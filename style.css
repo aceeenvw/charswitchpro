@@ -1,7 +1,4 @@
-/* CharSwitch Pro — CSS
- * author: aceenvw
- * v2.1.0 — full touch / mobile support
- * All class prefixes use `cswp--`. */
+/* CharSwitch Pro — CSS · author: aceenvw · prefix: cswp-- */
 
 /* ============ Trigger avatar overlay ============ */
 #rightNavHolder > .drawer-toggle {
@@ -74,10 +71,14 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     gap: 6px;
     align-items: center;
 }
-.cswp--ctxSearch input {
+.cswp--ctxSearch .cswp--inputWrap {
     flex: 1 1 auto;
     min-width: 0;
-    padding: 6px 10px;
+}
+.cswp--ctxSearch input {
+    width: 100%;
+    min-width: 0;
+    padding: 6px 30px 6px 10px;
     border: 1px solid var(--SmartThemeBorderColor, #444);
     border-radius: 4px;
     background: var(--SmartThemeBlurTintColor, rgba(0, 0, 0, 0.3));
@@ -88,6 +89,45 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
 .cswp--ctxSearch input:focus {
     border-color: var(--SmartThemeQuoteColor, #7aa);
 }
+
+/* ============ Inline input wrapper + clear (×) button ============ */
+.cswp--inputWrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+.cswp--clearBtn {
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 22px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--SmartThemeBodyColor, #ccc);
+    cursor: pointer;
+    font-size: 12px;
+    opacity: 0.55;
+    transition: opacity 120ms ease, background 120ms ease, transform 80ms ease;
+    -webkit-tap-highlight-color: transparent;
+}
+.cswp--clearBtn:hover {
+    opacity: 1;
+    background: rgba(255, 255, 255, 0.1);
+}
+.cswp--clearBtn:active {
+    transform: translateY(-50%) scale(0.88);
+}
+.cswp--clearBtn[hidden] {
+    display: none;
+}
+.cswp--clearBtn i { pointer-events: none; }
 
 /* ============ Close buttons (shared) ============ */
 .cswp--closeBtn {
@@ -116,40 +156,133 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     transform: scale(0.92);
 }
 .cswp--closeBtn i { pointer-events: none; }
+/* Tag filter bar — single-row horizontal scroller with fade edges. */
 .cswp--ctxTags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    padding: 6px 12px;
+    position: relative;
     border-bottom: 1px solid var(--SmartThemeBorderColor, #333);
-    max-height: 80px;
-    overflow-y: auto;
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
+            mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
 }
+.cswp--ctxTagsTrack {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 5px;
+    padding: 7px 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;          /* Firefox */
+    -ms-overflow-style: none;       /* old Edge */
+    scroll-snap-type: x proximity;
+    overscroll-behavior-x: contain;
+}
+.cswp--ctxTagsTrack::-webkit-scrollbar { height: 0; width: 0; }
+
 .cswp--ctxTag {
-    padding: 2px 8px;
-    border-radius: 10px;
-    background: var(--SmartThemeBlurTintColor, rgba(255, 255, 255, 0.08));
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 140px;
+    padding: 3px 9px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--SmartThemeBodyColor, #ddd) 10%, transparent);
     color: var(--SmartThemeBodyColor, #ddd);
     font-size: 11px;
+    line-height: 1.4;
     cursor: pointer;
     user-select: none;
-    opacity: 0.7;
-    transition: opacity 120ms;
+    opacity: 0.75;
+    scroll-snap-align: start;
+    transition: opacity 120ms ease, background 120ms ease, border-color 120ms ease, transform 80ms ease;
+    -webkit-tap-highlight-color: transparent;
 }
-.cswp--ctxTag:hover { opacity: 1; }
+.cswp--ctxTag:hover {
+    opacity: 1;
+    background: color-mix(in srgb, var(--SmartThemeBodyColor, #ddd) 16%, transparent);
+}
+.cswp--ctxTag:active { transform: scale(0.96); }
+.cswp--ctxTagDot {
+    flex: 0 0 auto;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25) inset;
+}
+.cswp--ctxTagLabel {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 .cswp--ctxTag.cswp--tagActive {
     background: var(--SmartThemeQuoteColor, #5a7a7a);
-    color: #fff;
+    border-color: color-mix(in srgb, var(--SmartThemeQuoteColor, #5a7a7a) 60%, #fff 40%);
+    color: var(--cswp-selected-fg, #0e1720);
     opacity: 1;
+}
+.cswp--ctxTag.cswp--tagActive .cswp--ctxTagDot {
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5) inset;
 }
 .cswp--ctxList {
     flex: 1 1 auto;
+    min-height: 0;          /* let the flex item shrink so it scrolls */
     overflow-y: auto;
     overflow-x: hidden;
     list-style: none;
     margin: 0;
     padding: 0;
 }
+.cswp--ctxSectionHeader {
+    padding: 6px 12px 3px;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    opacity: 0.45;
+    list-style: none;
+    user-select: none;
+    pointer-events: none;
+}
+/* No top gap before the very first header so it hugs the tag bar. */
+.cswp--ctxSectionHeader:first-child {
+    padding-top: 4px;
+}
+/* Header with an action (clear button) — becomes a clickable flex row. */
+.cswp--ctxSectionHeaderAction,
+.cswp--paletteSectionHeaderAction {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    pointer-events: auto;
+}
+.cswp--ctxSectionClear {
+    pointer-events: auto;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    font-size: 10px;
+    opacity: 0.7;
+    transition: opacity 120ms ease, background 120ms ease, transform 80ms ease;
+    -webkit-tap-highlight-color: transparent;
+}
+.cswp--ctxSectionClear:hover {
+    opacity: 1;
+    background: rgba(255, 255, 255, 0.12);
+}
+.cswp--ctxSectionClear:active { transform: scale(0.86); }
+.cswp--ctxSectionClear i { pointer-events: none; }
+/* The clear (×) needs full opacity even though the header is dimmed. */
+.cswp--ctxSectionHeaderAction { opacity: 0.7; }
 .cswp--ctxItem {
     display: flex;
     gap: 10px;
@@ -194,6 +327,83 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     font-size: 12px;
 }
 
+/* ============================================================
+ * Layout + density — quick menu (via [data-cswp-layout]/[data-cswp-density])
+ * ============================================================ */
+
+/* —— Compact list: tighter rows, smaller avatars —— */
+.cswp--ctxList[data-cswp-density="compact"] .cswp--ctxItem {
+    padding: 3px 12px;
+    gap: 8px;
+}
+.cswp--ctxList[data-cswp-density="compact"] .cswp--ctxAvatar {
+    width: calc(var(--cswp--iconSize, 40px) * 0.7);
+    min-width: calc(var(--cswp--iconSize, 40px) * 0.7);
+}
+.cswp--ctxList[data-cswp-density="compact"] .cswp--ctxName {
+    font-size: 12px;
+}
+.cswp--ctxList[data-cswp-density="compact"] .cswp--ctxSectionHeader {
+    padding: 4px 12px 2px;
+}
+
+/* Grid menus widen, but stay within the viewport (see --cswp--menuLeft). */
+.cswp--ctxBlocker > .cswp--ctxMenu:has(.cswp--ctxList[data-cswp-layout="grid"]) {
+    width: min(440px, calc(100vw - var(--cswp--menuLeft, 0px) - 12px));
+    max-width: calc(100vw - var(--cswp--menuLeft, 0px) - 12px);
+    min-width: 0;
+}
+
+/* ===== Grid: avatar stacked above name, simple & robust ===== */
+.cswp--ctxList[data-cswp-layout="grid"] {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+    gap: 4px;
+    padding: 6px;
+    align-content: start;
+}
+.cswp--ctxList[data-cswp-layout="grid"][data-cswp-density="compact"] {
+    grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+}
+/* Section headers span the full row. */
+.cswp--ctxList[data-cswp-layout="grid"] .cswp--ctxSectionHeader,
+.cswp--ctxList[data-cswp-layout="grid"] .cswp--ctxEmpty {
+    grid-column: 1 / -1;
+}
+/* The tile: avatar row (auto) + name row (auto), centered. */
+.cswp--ctxList[data-cswp-layout="grid"] .cswp--ctxItem {
+    display: grid;
+    grid-template-rows: auto auto;
+    justify-items: center;
+    align-content: start;
+    gap: 6px;
+    padding: 8px 4px;
+    border-radius: 8px;
+}
+.cswp--ctxList[data-cswp-layout="grid"] .cswp--ctxAvatar {
+    width: 56px;
+    height: 56px;
+    min-width: 0;
+    aspect-ratio: auto;
+}
+.cswp--ctxList[data-cswp-layout="grid"][data-cswp-density="compact"] .cswp--ctxAvatar {
+    width: 46px;
+    height: 46px;
+}
+.cswp--ctxList[data-cswp-layout="grid"] .cswp--ctxName {
+    display: block;
+    width: 100%;
+    font-size: 11px;
+    line-height: 1.3;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.cswp--ctxList[data-cswp-layout="grid"][data-cswp-density="compact"] .cswp--ctxName {
+    font-size: 10px;
+}
+
 /* ============ Command Palette ============ */
 .cswp--paletteOverlay {
     position: fixed;
@@ -235,7 +445,7 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     align-items: center;
     gap: 8px;
 }
-.cswp--paletteInputWrap > .cswp--paletteInput {
+.cswp--paletteInputWrap > .cswp--paletteInputClearWrap {
     flex: 1 1 auto;
     min-width: 0;
 }
@@ -246,13 +456,20 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
 }
 .cswp--paletteInput {
     width: 100%;
-    padding: 8px 12px 8px 36px;
+    padding: 8px 34px 8px 36px;
     border: 1px solid var(--SmartThemeBorderColor, #444);
     border-radius: 6px;
     background: rgba(0, 0, 0, 0.3);
     color: var(--SmartThemeBodyColor, #eee);
     font-size: 15px;
     outline: none;
+}
+/* Palette clear (×) sits just inside the input's right edge. */
+.cswp--paletteInputClearWrap > .cswp--clearBtn {
+    right: 6px;
+    width: 24px;
+    height: 24px;
+    font-size: 13px;
 }
 .cswp--paletteInput:focus {
     border-color: var(--SmartThemeQuoteColor, #7aa);
@@ -268,6 +485,7 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
 }
 .cswp--paletteResults {
     flex: 1 1 auto;
+    min-height: 0;          /* let the flex item shrink so it scrolls */
     overflow-y: auto;
     padding: 6px 0;
 }
@@ -290,10 +508,7 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     cursor: pointer;
     transition: background 120ms;
 }
-/* Selected-state text color — defaults to near-black, which works on
- * all standard SmartThemeQuoteColor values (they tend to be pastel/
- * mid-tone). Override in user CSS via `--cswp-selected-fg` if your
- * custom theme has a dark accent color. */
+/* Selected-row text color; override via --cswp-selected-fg for dark accents. */
 :root {
     --cswp-selected-fg: #0e1720;
     --cswp-selected-fg-muted: rgba(14, 23, 32, 0.65);
@@ -346,12 +561,95 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     white-space: nowrap;
     margin-top: 2px;
 }
-/* Fuzzy match highlight
- * Strategy: no background fill (creates visual noise and reads poorly
- * across light/dark themes). Use weight + accent color + subtle
- * underline offset for Raycast/Linear-style clarity. When the row is
- * focused, the accent color flips to inherit from the selected-state
- * text so matches stay legible on the accent background. */
+
+/* ============================================================
+ * Layout + density — command palette (entity sections only)
+ * Section items live in [data-cswp-layout]/[data-cswp-density].
+ * ============================================================ */
+
+/* —— Compact list rows —— */
+.cswp--paletteSectionItems[data-cswp-density="compact"] .cswp--paletteItem {
+    padding: 5px 16px;
+}
+.cswp--paletteSectionItems[data-cswp-density="compact"] .cswp--paletteItemIcon {
+    width: 26px;
+    min-width: 26px;
+}
+.cswp--paletteSectionItems[data-cswp-density="compact"] .cswp--paletteItemTitle {
+    font-size: 13px;
+}
+
+/* —— Grid tiles —— */
+.cswp--paletteSectionItems[data-cswp-layout="grid"] {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+    gap: 4px;
+    padding: 4px 10px;
+}
+.cswp--paletteSectionItems[data-cswp-layout="grid"][data-cswp-density="compact"] {
+    grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+    gap: 3px;
+}
+.cswp--paletteSectionItems[data-cswp-layout="grid"] .cswp--paletteItem {
+    display: grid;
+    grid-template-rows: auto auto;
+    justify-items: center;
+    align-content: start;
+    gap: 6px;
+    padding: 10px 4px;
+    text-align: center;
+    border-radius: 8px;
+}
+.cswp--paletteSectionItems[data-cswp-layout="grid"] .cswp--paletteItemIcon {
+    width: 52px;
+    height: 52px;
+    min-width: 0;
+    aspect-ratio: auto;
+}
+.cswp--paletteSectionItems[data-cswp-layout="grid"][data-cswp-density="compact"] .cswp--paletteItemIcon {
+    width: 44px;
+    height: 44px;
+}
+.cswp--paletteSectionItems[data-cswp-layout="grid"] .cswp--paletteItemBody {
+    width: 100%;
+    min-width: 0;
+}
+.cswp--paletteSectionItems[data-cswp-layout="grid"] .cswp--paletteItemTitle {
+    display: block;
+    width: 100%;
+    font-size: 11px;
+    line-height: 1.3;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.cswp--paletteSectionItems[data-cswp-layout="grid"][data-cswp-density="compact"] .cswp--paletteItemTitle {
+    font-size: 10px;
+}
+/* Subtitles (tags / member counts) add clutter in grid tiles — hide them. */
+.cswp--paletteSectionItems[data-cswp-layout="grid"] .cswp--paletteItemSubtitle {
+    display: none;
+}
+/* Fuzzy match highlight — weight + accent + underline, no fill. */
+/* '#' chat-mode "current" badge. */
+.cswp--chatActive {
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 9px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    background: color-mix(in srgb, var(--SmartThemeQuoteColor, #5a7a7a) 30%, transparent);
+    color: var(--SmartThemeBodyColor, #ddd);
+    vertical-align: middle;
+}
+.cswp--paletteItem:hover .cswp--chatActive,
+.cswp--paletteItem.cswp--focused .cswp--chatActive {
+    background: color-mix(in srgb, var(--cswp-selected-fg, #0e1720) 18%, transparent);
+    color: var(--cswp-selected-fg, #0e1720);
+}
 .cswp--paletteItemMatch {
     color: var(--SmartThemeQuoteColor, #7ec8d4);
     font-weight: 700;
@@ -482,6 +780,12 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     color: var(--cswp-muted);
 }
 
+#cswp_settings .cswp_set_desc {
+    font-size: 0.76em;
+    line-height: 1.4;
+    color: var(--cswp-muted);
+}
+
 #cswp_settings .cswp_set_row input[type="checkbox"] {
     flex: 0 0 auto;
     width: 16px;
@@ -559,7 +863,7 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
 }
 
 /* ============================================================
- * v2.1.0 — MOBILE / TOUCH SUPPORT
+ * MOBILE / TOUCH SUPPORT
  * ============================================================ */
 
 /* ============ Floating action button (FAB) ============ */
@@ -651,32 +955,68 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
         right: 4vw;
         max-height: 72vh;
     }
-    .cswp--ctxItem {
-        padding: 10px 14px;
-        min-height: 48px;
-        opacity: 0.85;
+    /* Grid menus take the full mobile width too (overrides the desktop
+       width clamp), so column math is based on the real viewport. */
+    .cswp--ctxBlocker > .cswp--ctxMenu:has(.cswp--ctxList[data-cswp-layout="grid"]) {
+        width: 92vw;
+        max-width: 92vw;
+        min-width: 0;
     }
+
     .cswp--ctxSearch input {
         font-size: 16px; /* prevent iOS zoom */
         padding: 10px 12px;
     }
-    .cswp--ctxAvatar {
+    .cswp--ctxTag {
+        padding: 7px 13px;
+        font-size: 12px;
+        min-height: 34px;
+    }
+    .cswp--ctxTagsTrack {
+        gap: 7px;
+        padding: 8px 12px;
+    }
+
+    /* —— List layout: larger touch rows —— */
+    .cswp--ctxList[data-cswp-layout="list"] .cswp--ctxItem {
+        padding: 10px 14px;
+        min-height: 48px;
+        opacity: 0.85;
+    }
+    .cswp--ctxList[data-cswp-layout="list"] .cswp--ctxAvatar {
         width: 42px;
         min-width: 42px;
     }
-    .cswp--ctxTag {
-        padding: 6px 12px;
-        font-size: 12px;
-        min-height: 32px;
-        display: inline-flex;
-        align-items: center;
-    }
-    .cswp--ctxTags {
-        max-height: 96px;
-        gap: 6px;
-    }
-    .cswp--ctxName {
+    .cswp--ctxList[data-cswp-layout="list"] .cswp--ctxName {
         font-size: 14px;
+    }
+
+    /* —— Grid layout: slightly larger tiles for touch —— */
+    .cswp--ctxList[data-cswp-layout="grid"] {
+        grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+        gap: 6px;
+        padding: 8px;
+    }
+    .cswp--ctxList[data-cswp-layout="grid"][data-cswp-density="compact"] {
+        grid-template-columns: repeat(auto-fill, minmax(82px, 1fr));
+    }
+    .cswp--ctxList[data-cswp-layout="grid"] .cswp--ctxItem {
+        padding: 10px 4px;
+        opacity: 0.9;
+    }
+    .cswp--ctxList[data-cswp-layout="grid"] .cswp--ctxAvatar {
+        width: 60px;
+        height: 60px;
+    }
+    .cswp--ctxList[data-cswp-layout="grid"][data-cswp-density="compact"] .cswp--ctxAvatar {
+        width: 50px;
+        height: 50px;
+    }
+    .cswp--ctxList[data-cswp-layout="grid"] .cswp--ctxName {
+        font-size: 12px;
+    }
+    .cswp--ctxList[data-cswp-layout="grid"][data-cswp-density="compact"] .cswp--ctxName {
+        font-size: 11px;
     }
 }
 
