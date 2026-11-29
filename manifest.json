@@ -6,11 +6,8 @@
     "js": "index.js",
     "css": "style.css",
     "author": "aceenvw",
-    "version": "2.2.0",
+    "version": "3.0.0",
+    "minimum_client_version": "1.18.0",
     "homePage": "https://github.com/aceeenvw/charswitchpro",
-    "auto_update": true,
-    "i18n": {
-        "en-us": "i18n/en-us.json",
-        "ru-ru": "i18n/ru-ru.json"
-    }
+    "auto_update": true
 }

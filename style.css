@@ -1,35 +1,68 @@
-/* CharSwitch Pro — CSS · author: aceenvw · prefix: cswp-- */
+/* CharSwitch Pro · prefix: cswp-- */
 
-/* ============ Trigger avatar overlay ============ */
-#rightNavHolder > .drawer-toggle {
+/* ============ Drawer icon ============ */
+#rightNavHolder > .drawer-toggle[data-cswp-build] {
     cursor: pointer;
     position: relative;
     z-index: 1;
     height: var(--cswp--iconSize);
     width: var(--cswp--iconSize);
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
 }
-#rightNavHolder > .drawer-toggle.cswp--char::after {
-    content: "";
+#rightNavHolder > .drawer-toggle.cswp--char > .drawer-icon::before {
+    display: none;
+}
+.cswp--icon {
     position: absolute;
     inset: 0;
-    aspect-ratio: 1 / 1;
-    background-image: var(--cswp--avatar);
-    background-size: cover;
-    background-position: top center;
-    border-radius: 50%;
-    filter: drop-shadow(0 0 0 black);
+    overflow: hidden;
+    border-radius: 22%;
     pointer-events: none;
     opacity: 0.8;
     transition: opacity 160ms ease, border-radius 160ms ease;
 }
-body:not(.cswp--nonDiscord) #rightNavHolder > .drawer-toggle.cswp--char:has(.drawer-icon.openIcon)::after {
+.drawer-toggle.cswp--circle > .cswp--icon {
+    border-radius: 50%;
+}
+.drawer-toggle.cswp--sideNav.cswp--circle:has(.drawer-icon.openIcon) > .cswp--icon {
     border-radius: 40%;
 }
-#rightNavHolder > .drawer-toggle.cswp--char:hover::after {
+.drawer-toggle.cswp--char:hover > .cswp--icon {
     opacity: 1;
 }
-#rightNavHolder > .drawer-toggle.cswp--char > .drawer-icon::before {
-    display: none;
+.cswp--iconImg {
+    width: 100%;
+    height: 100%;
+}
+
+/* ============ Avatars ============ */
+img.cswp--iconImg,
+img.cswp--ctxAvatar,
+.cswp--collage > img {
+    display: block;
+    object-fit: cover;
+    object-position: top center;
+}
+.cswp--collage {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 2px;
+    overflow: hidden;
+}
+.cswp--collage[data-count="2"] {
+    grid-template-rows: 1fr;
+}
+.cswp--collage[data-count="3"] > img:last-child {
+    grid-column: 1 / -1;
+}
+.cswp--collage > img {
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
 }
 
 /* ============ Quick menu ============ */
@@ -39,46 +72,56 @@ body:not(.cswp--nonDiscord) #rightNavHolder > .drawer-toggle.cswp--char:has(.dra
     inset: 0;
     z-index: 10000;
 }
-.cswp--ctxBlocker > .cswp--ctxMenu {
-    --cswp--y: 100vh;
+.cswp--ctxMenu {
+    --cswp--y: 0px;
     position: absolute;
-    left: var(--nav-bar-width, 0);
-    bottom: calc(100vh - var(--cswp--y));
-    max-height: var(--cswp--y);
+    top: var(--cswp--y);
+    max-height: calc(100% - var(--cswp--y));
     min-width: 240px;
     max-width: 360px;
     margin: 0;
     display: flex;
-    flex-direction: column-reverse;
+    flex-direction: column;
     overflow: hidden;
     background: var(--SmartThemeBlurTintColor, #1a1a1a);
     border: 1px solid var(--SmartThemeBorderColor, #333);
     border-radius: 8px;
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+    -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
 }
-body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
-    flex-direction: column;
-    bottom: unset;
-    top: var(--cswp--y);
-    max-height: calc(100vh - var(--cswp--y));
+.cswp--ctxMenu[data-cswp-nav="side"] {
+    top: auto;
+    bottom: calc(100% - var(--cswp--y));
+    max-height: var(--cswp--y);
+    flex-direction: column-reverse;
 }
-.cswp--ctxSearch {
-    padding: 8px 12px;
-    border-bottom: 1px solid var(--SmartThemeBorderColor, #333);
-    background: transparent;
+
+/* —— Search + tags row —— */
+.cswp--ctxBar {
+    flex: 0 0 auto;
     display: flex;
+    align-items: center;
     gap: 6px;
+    padding: 8px 8px 8px 12px;
+    border-bottom: 1px solid var(--SmartThemeBorderColor, #333);
+}
+.cswp--ctxMenu[data-cswp-nav="side"] > .cswp--ctxBar {
+    border-bottom: none;
+    border-top: 1px solid var(--SmartThemeBorderColor, #333);
+}
+.cswp--search {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
     align-items: center;
 }
-.cswp--ctxSearch .cswp--inputWrap {
-    flex: 1 1 auto;
-    min-width: 0;
-}
-.cswp--ctxSearch input {
+.cswp--search input {
     width: 100%;
     min-width: 0;
-    padding: 6px 30px 6px 10px;
+    margin: 0;
+    padding: 6px 28px 6px 10px;
     border: 1px solid var(--SmartThemeBorderColor, #444);
     border-radius: 4px;
     background: var(--SmartThemeBlurTintColor, rgba(0, 0, 0, 0.3));
@@ -86,15 +129,8 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     font-size: 13px;
     outline: none;
 }
-.cswp--ctxSearch input:focus {
+.cswp--search input:focus {
     border-color: var(--SmartThemeQuoteColor, #7aa);
-}
-
-/* ============ Inline input wrapper + clear (×) button ============ */
-.cswp--inputWrap {
-    position: relative;
-    display: flex;
-    align-items: center;
 }
 .cswp--clearBtn {
     position: absolute;
@@ -114,22 +150,16 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     cursor: pointer;
     font-size: 12px;
     opacity: 0.55;
-    transition: opacity 120ms ease, background 120ms ease, transform 80ms ease;
+    transition: opacity 120ms ease, background 120ms ease;
     -webkit-tap-highlight-color: transparent;
 }
 .cswp--clearBtn:hover {
     opacity: 1;
     background: rgba(255, 255, 255, 0.1);
 }
-.cswp--clearBtn:active {
-    transform: translateY(-50%) scale(0.88);
-}
 .cswp--clearBtn[hidden] {
     display: none;
 }
-.cswp--clearBtn i { pointer-events: none; }
-
-/* ============ Close buttons (shared) ============ */
 .cswp--closeBtn {
     flex: 0 0 auto;
     width: 28px;
@@ -137,6 +167,7 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     display: flex;
     align-items: center;
     justify-content: center;
+    padding: 0;
     border: 1px solid transparent;
     border-radius: 4px;
     background: transparent;
@@ -155,28 +186,35 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
 .cswp--closeBtn:active {
     transform: scale(0.92);
 }
-.cswp--closeBtn i { pointer-events: none; }
-/* Tag filter bar — single-row horizontal scroller with fade edges. */
-.cswp--ctxTags {
-    position: relative;
-    border-bottom: 1px solid var(--SmartThemeBorderColor, #333);
-    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
-            mask-image: linear-gradient(to right, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%);
+.cswp--ctxBar button i {
+    pointer-events: none;
 }
-.cswp--ctxTagsTrack {
+.cswp--ctxBar button:focus-visible,
+.cswp--ctxSectionClear:focus-visible {
+    outline: 2px solid var(--SmartThemeQuoteColor, #7aa);
+    outline-offset: 1px;
+    opacity: 1;
+}
+
+/* Tag chips scroll sideways next to the field, with faded edges. */
+.cswp--ctxTags {
+    flex: 1 1 0;
+    min-width: 0;
     display: flex;
     flex-wrap: nowrap;
     gap: 5px;
-    padding: 7px 12px;
+    padding: 2px 8px;
     overflow-x: auto;
     overflow-y: hidden;
-    scrollbar-width: none;          /* Firefox */
-    -ms-overflow-style: none;       /* old Edge */
-    scroll-snap-type: x proximity;
+    scrollbar-width: none;
     overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 8px, #000 calc(100% - 12px), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 8px, #000 calc(100% - 12px), transparent 100%);
 }
-.cswp--ctxTagsTrack::-webkit-scrollbar { height: 0; width: 0; }
-
+.cswp--ctxTags::-webkit-scrollbar {
+    display: none;
+}
 .cswp--ctxTag {
     flex: 0 0 auto;
     display: inline-flex;
@@ -191,17 +229,20 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     font-size: 11px;
     line-height: 1.4;
     cursor: pointer;
+    -webkit-user-select: none;
     user-select: none;
     opacity: 0.75;
     scroll-snap-align: start;
-    transition: opacity 120ms ease, background 120ms ease, border-color 120ms ease, transform 80ms ease;
+    transition: opacity 120ms ease, background 120ms ease, border-color 120ms ease;
     -webkit-tap-highlight-color: transparent;
 }
 .cswp--ctxTag:hover {
     opacity: 1;
     background: color-mix(in srgb, var(--SmartThemeBodyColor, #ddd) 16%, transparent);
 }
-.cswp--ctxTag:active { transform: scale(0.96); }
+.cswp--ctxTag:active {
+    transform: scale(0.96);
+}
 .cswp--ctxTagDot {
     flex: 0 0 auto;
     width: 7px;
@@ -217,17 +258,21 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
 .cswp--ctxTag.cswp--tagActive {
     background: var(--SmartThemeQuoteColor, #5a7a7a);
     border-color: color-mix(in srgb, var(--SmartThemeQuoteColor, #5a7a7a) 60%, #fff 40%);
-    color: var(--cswp-selected-fg, #0e1720);
+    color: #0e1720;
     opacity: 1;
 }
 .cswp--ctxTag.cswp--tagActive .cswp--ctxTagDot {
     box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.5) inset;
 }
+
+/* —— List —— */
 .cswp--ctxList {
     flex: 1 1 auto;
-    min-height: 0;          /* let the flex item shrink so it scrolls */
-    overflow-y: auto;
+    min-height: 0;
     overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     list-style: none;
     margin: 0;
     padding: 0;
@@ -240,24 +285,22 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     letter-spacing: 0.8px;
     opacity: 0.45;
     list-style: none;
+    -webkit-user-select: none;
     user-select: none;
     pointer-events: none;
 }
-/* No top gap before the very first header so it hugs the tag bar. */
 .cswp--ctxSectionHeader:first-child {
     padding-top: 4px;
 }
-/* Header with an action (clear button) — becomes a clickable flex row. */
-.cswp--ctxSectionHeaderAction,
-.cswp--paletteSectionHeaderAction {
+.cswp--ctxSectionHeaderAction {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    opacity: 0.7;
     pointer-events: auto;
 }
 .cswp--ctxSectionClear {
-    pointer-events: auto;
     flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
@@ -272,17 +315,16 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     cursor: pointer;
     font-size: 10px;
     opacity: 0.7;
-    transition: opacity 120ms ease, background 120ms ease, transform 80ms ease;
+    transition: opacity 120ms ease, background 120ms ease;
     -webkit-tap-highlight-color: transparent;
 }
 .cswp--ctxSectionClear:hover {
     opacity: 1;
     background: rgba(255, 255, 255, 0.12);
 }
-.cswp--ctxSectionClear:active { transform: scale(0.86); }
-.cswp--ctxSectionClear i { pointer-events: none; }
-/* The clear (×) needs full opacity even though the header is dimmed. */
-.cswp--ctxSectionHeaderAction { opacity: 0.7; }
+.cswp--ctxSectionClear i {
+    pointer-events: none;
+}
 .cswp--ctxItem {
     display: flex;
     gap: 10px;
@@ -291,8 +333,10 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     opacity: 0.6;
     cursor: pointer;
     transition: opacity 160ms, background 160ms;
-    border: none;
-    border-radius: 0;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
 }
 .cswp--ctxItem:hover,
 .cswp--ctxItem.cswp--focused {
@@ -300,16 +344,14 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     background: var(--SmartThemeBlurTintColor, rgba(255, 255, 255, 0.06));
 }
 .cswp--ctxAvatar {
-    width: var(--cswp--iconSize, 40px);
-    min-width: var(--cswp--iconSize, 40px);
-    aspect-ratio: 1 / 1;
-    background-size: cover;
-    background-position: top center;
-    border-radius: 50%;
     flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    border-radius: 22%;
 }
 .cswp--ctxName {
     flex: 1 1 auto;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -326,19 +368,26 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     opacity: 0.5;
     font-size: 12px;
 }
+.cswp--match {
+    color: var(--SmartThemeQuoteColor, #7ec8d4);
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 2px;
+}
+.cswp--ctxItem:hover .cswp--match,
+.cswp--ctxItem.cswp--focused .cswp--match {
+    color: inherit;
+}
 
-/* ============================================================
- * Layout + density — quick menu (via [data-cswp-layout]/[data-cswp-density])
- * ============================================================ */
-
-/* —— Compact list: tighter rows, smaller avatars —— */
+/* —— Compact list —— */
 .cswp--ctxList[data-cswp-density="compact"] .cswp--ctxItem {
     padding: 3px 12px;
     gap: 8px;
 }
 .cswp--ctxList[data-cswp-density="compact"] .cswp--ctxAvatar {
-    width: calc(var(--cswp--iconSize, 40px) * 0.7);
-    min-width: calc(var(--cswp--iconSize, 40px) * 0.7);
+    width: 28px;
+    height: 28px;
 }
 .cswp--ctxList[data-cswp-density="compact"] .cswp--ctxName {
     font-size: 12px;
@@ -347,14 +396,12 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     padding: 4px 12px 2px;
 }
 
-/* Grid menus widen, but stay within the viewport (see --cswp--menuLeft). */
-.cswp--ctxBlocker > .cswp--ctxMenu:has(.cswp--ctxList[data-cswp-layout="grid"]) {
+/* —— Grid: avatar above name —— */
+.cswp--ctxMenu:has(.cswp--ctxList[data-cswp-layout="grid"]) {
     width: min(440px, calc(100vw - var(--cswp--menuLeft, 0px) - 12px));
     max-width: calc(100vw - var(--cswp--menuLeft, 0px) - 12px);
     min-width: 0;
 }
-
-/* ===== Grid: avatar stacked above name, simple & robust ===== */
 .cswp--ctxList[data-cswp-layout="grid"] {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
@@ -365,12 +412,10 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
 .cswp--ctxList[data-cswp-layout="grid"][data-cswp-density="compact"] {
     grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
 }
-/* Section headers span the full row. */
 .cswp--ctxList[data-cswp-layout="grid"] .cswp--ctxSectionHeader,
 .cswp--ctxList[data-cswp-layout="grid"] .cswp--ctxEmpty {
     grid-column: 1 / -1;
 }
-/* The tile: avatar row (auto) + name row (auto), centered. */
 .cswp--ctxList[data-cswp-layout="grid"] .cswp--ctxItem {
     display: grid;
     grid-template-rows: auto auto;
@@ -383,313 +428,19 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
 .cswp--ctxList[data-cswp-layout="grid"] .cswp--ctxAvatar {
     width: 56px;
     height: 56px;
-    min-width: 0;
-    aspect-ratio: auto;
 }
 .cswp--ctxList[data-cswp-layout="grid"][data-cswp-density="compact"] .cswp--ctxAvatar {
     width: 46px;
     height: 46px;
 }
 .cswp--ctxList[data-cswp-layout="grid"] .cswp--ctxName {
-    display: block;
     width: 100%;
     font-size: 11px;
     line-height: 1.3;
     text-align: center;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 .cswp--ctxList[data-cswp-layout="grid"][data-cswp-density="compact"] .cswp--ctxName {
     font-size: 10px;
-}
-
-/* ============ Command Palette ============ */
-.cswp--paletteOverlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.55);
-    z-index: 10001;
-    display: flex;
-    align-items: flex-start;
-    justify-content: center;
-    padding-top: 12vh;
-    backdrop-filter: blur(2px);
-    animation: cswp--fadeIn 120ms ease-out;
-}
-@keyframes cswp--fadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
-}
-.cswp--palette {
-    width: min(640px, 92vw);
-    max-height: 70vh;
-    display: flex;
-    flex-direction: column;
-    background: var(--SmartThemeBlurTintColor, #1a1a1a);
-    border: 1px solid var(--SmartThemeBorderColor, #333);
-    border-radius: 10px;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
-    overflow: hidden;
-    animation: cswp--slideDown 160ms ease-out;
-}
-@keyframes cswp--slideDown {
-    from { transform: translateY(-16px); opacity: 0; }
-    to { transform: translateY(0); opacity: 1; }
-}
-.cswp--paletteInputWrap {
-    position: relative;
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--SmartThemeBorderColor, #333);
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-.cswp--paletteInputWrap > .cswp--paletteInputClearWrap {
-    flex: 1 1 auto;
-    min-width: 0;
-}
-.cswp--paletteClose {
-    width: 34px;
-    height: 34px;
-    font-size: 16px;
-}
-.cswp--paletteInput {
-    width: 100%;
-    padding: 8px 34px 8px 36px;
-    border: 1px solid var(--SmartThemeBorderColor, #444);
-    border-radius: 6px;
-    background: rgba(0, 0, 0, 0.3);
-    color: var(--SmartThemeBodyColor, #eee);
-    font-size: 15px;
-    outline: none;
-}
-/* Palette clear (×) sits just inside the input's right edge. */
-.cswp--paletteInputClearWrap > .cswp--clearBtn {
-    right: 6px;
-    width: 24px;
-    height: 24px;
-    font-size: 13px;
-}
-.cswp--paletteInput:focus {
-    border-color: var(--SmartThemeQuoteColor, #7aa);
-}
-.cswp--paletteInputIcon {
-    position: absolute;
-    left: 28px;
-    top: 50%;
-    transform: translateY(-50%);
-    color: var(--SmartThemeBodyColor, #888);
-    pointer-events: none;
-    font-size: 14px;
-}
-.cswp--paletteResults {
-    flex: 1 1 auto;
-    min-height: 0;          /* let the flex item shrink so it scrolls */
-    overflow-y: auto;
-    padding: 6px 0;
-}
-.cswp--paletteSection {
-    padding: 4px 0;
-}
-.cswp--paletteSectionHeader {
-    padding: 6px 16px 4px;
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.8px;
-    opacity: 0.5;
-    font-weight: 600;
-}
-.cswp--paletteItem {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 8px 16px;
-    cursor: pointer;
-    transition: background 120ms;
-}
-/* Selected-row text color; override via --cswp-selected-fg for dark accents. */
-:root {
-    --cswp-selected-fg: #0e1720;
-    --cswp-selected-fg-muted: rgba(14, 23, 32, 0.65);
-    --cswp-selected-match-underline: rgba(14, 23, 32, 0.55);
-}
-.cswp--paletteItem:hover,
-.cswp--paletteItem.cswp--focused {
-    background: var(--SmartThemeQuoteColor, #3a5a5a);
-    color: var(--cswp-selected-fg);
-}
-.cswp--paletteItem:hover .cswp--paletteItemTitle,
-.cswp--paletteItem.cswp--focused .cswp--paletteItemTitle,
-.cswp--paletteItem:hover .cswp--paletteItemIcon,
-.cswp--paletteItem.cswp--focused .cswp--paletteItemIcon {
-    color: var(--cswp-selected-fg);
-}
-.cswp--paletteItem:hover .cswp--paletteItemSubtitle,
-.cswp--paletteItem.cswp--focused .cswp--paletteItemSubtitle {
-    color: var(--cswp-selected-fg-muted);
-    opacity: 1;
-}
-.cswp--paletteItemIcon {
-    width: 32px;
-    min-width: 32px;
-    aspect-ratio: 1 / 1;
-    background-size: cover;
-    background-position: top center;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 14px;
-    color: var(--SmartThemeBodyColor, #ccc);
-}
-.cswp--paletteItemBody {
-    flex: 1 1 auto;
-    overflow: hidden;
-}
-.cswp--paletteItemTitle {
-    font-size: 14px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.cswp--paletteItemSubtitle {
-    font-size: 11px;
-    opacity: 0.6;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    margin-top: 2px;
-}
-
-/* ============================================================
- * Layout + density — command palette (entity sections only)
- * Section items live in [data-cswp-layout]/[data-cswp-density].
- * ============================================================ */
-
-/* —— Compact list rows —— */
-.cswp--paletteSectionItems[data-cswp-density="compact"] .cswp--paletteItem {
-    padding: 5px 16px;
-}
-.cswp--paletteSectionItems[data-cswp-density="compact"] .cswp--paletteItemIcon {
-    width: 26px;
-    min-width: 26px;
-}
-.cswp--paletteSectionItems[data-cswp-density="compact"] .cswp--paletteItemTitle {
-    font-size: 13px;
-}
-
-/* —— Grid tiles —— */
-.cswp--paletteSectionItems[data-cswp-layout="grid"] {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
-    gap: 4px;
-    padding: 4px 10px;
-}
-.cswp--paletteSectionItems[data-cswp-layout="grid"][data-cswp-density="compact"] {
-    grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
-    gap: 3px;
-}
-.cswp--paletteSectionItems[data-cswp-layout="grid"] .cswp--paletteItem {
-    display: grid;
-    grid-template-rows: auto auto;
-    justify-items: center;
-    align-content: start;
-    gap: 6px;
-    padding: 10px 4px;
-    text-align: center;
-    border-radius: 8px;
-}
-.cswp--paletteSectionItems[data-cswp-layout="grid"] .cswp--paletteItemIcon {
-    width: 52px;
-    height: 52px;
-    min-width: 0;
-    aspect-ratio: auto;
-}
-.cswp--paletteSectionItems[data-cswp-layout="grid"][data-cswp-density="compact"] .cswp--paletteItemIcon {
-    width: 44px;
-    height: 44px;
-}
-.cswp--paletteSectionItems[data-cswp-layout="grid"] .cswp--paletteItemBody {
-    width: 100%;
-    min-width: 0;
-}
-.cswp--paletteSectionItems[data-cswp-layout="grid"] .cswp--paletteItemTitle {
-    display: block;
-    width: 100%;
-    font-size: 11px;
-    line-height: 1.3;
-    text-align: center;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-.cswp--paletteSectionItems[data-cswp-layout="grid"][data-cswp-density="compact"] .cswp--paletteItemTitle {
-    font-size: 10px;
-}
-/* Subtitles (tags / member counts) add clutter in grid tiles — hide them. */
-.cswp--paletteSectionItems[data-cswp-layout="grid"] .cswp--paletteItemSubtitle {
-    display: none;
-}
-/* Fuzzy match highlight — weight + accent + underline, no fill. */
-/* '#' chat-mode "current" badge. */
-.cswp--chatActive {
-    margin-left: 6px;
-    padding: 1px 6px;
-    border-radius: 999px;
-    font-size: 9px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    background: color-mix(in srgb, var(--SmartThemeQuoteColor, #5a7a7a) 30%, transparent);
-    color: var(--SmartThemeBodyColor, #ddd);
-    vertical-align: middle;
-}
-.cswp--paletteItem:hover .cswp--chatActive,
-.cswp--paletteItem.cswp--focused .cswp--chatActive {
-    background: color-mix(in srgb, var(--cswp-selected-fg, #0e1720) 18%, transparent);
-    color: var(--cswp-selected-fg, #0e1720);
-}
-.cswp--paletteItemMatch {
-    color: var(--SmartThemeQuoteColor, #7ec8d4);
-    font-weight: 700;
-    text-decoration: underline;
-    text-decoration-thickness: 1.5px;
-    text-decoration-color: currentColor;
-    text-underline-offset: 2px;
-    text-decoration-skip-ink: auto;
-}
-.cswp--paletteItem.cswp--focused .cswp--paletteItemMatch,
-.cswp--paletteItem:hover .cswp--paletteItemMatch {
-    color: var(--cswp-selected-fg);
-    text-decoration-color: var(--cswp-selected-match-underline);
-}
-/* Inside quick menu list items — same treatment for consistency */
-.cswp--ctxItem .cswp--paletteItemMatch {
-    color: var(--SmartThemeQuoteColor, #7ec8d4);
-}
-.cswp--ctxItem.cswp--focused .cswp--paletteItemMatch,
-.cswp--ctxItem:hover .cswp--paletteItemMatch {
-    color: inherit;
-    text-decoration-color: currentColor;
-}
-.cswp--paletteFooter {
-    padding: 6px 16px;
-    border-top: 1px solid var(--SmartThemeBorderColor, #333);
-    font-size: 10px;
-    opacity: 0.5;
-    display: flex;
-    gap: 12px;
-    flex-wrap: wrap;
-}
-.cswp--paletteKbd {
-    background: rgba(255, 255, 255, 0.1);
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    border-radius: 3px;
-    padding: 1px 5px;
-    font-family: monospace;
-    font-size: 10px;
-    margin-right: 4px;
 }
 
 /* ============ Settings panel ============ */
@@ -701,7 +452,6 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     --cswp-text: var(--SmartThemeBodyColor, #f2f0eb);
     --cswp-muted: color-mix(in srgb, var(--SmartThemeBodyColor, #f2f0eb) 64%, var(--SmartThemeEmColor, #9b9b9b) 36%);
 }
-
 #cswp_settings .cswp_settings_card {
     margin-top: 6px;
     padding: 14px;
@@ -715,18 +465,15 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     container-type: inline-size;
     container-name: cswp-settings;
 }
-
 #cswp_settings .cswp_settings_intro {
     margin: 0 0 12px;
     font-size: 0.84em;
     line-height: 1.5;
     color: var(--cswp-muted);
 }
-
 #cswp_settings .cswp_settings_section {
     margin-top: 12px;
 }
-
 #cswp_settings .cswp_settings_heading {
     margin: 0 0 8px;
     font-size: 0.72em;
@@ -735,7 +482,6 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     letter-spacing: 0.06em;
     color: var(--cswp-muted);
 }
-
 #cswp_settings .cswp_set_row {
     display: flex;
     align-items: center;
@@ -747,20 +493,16 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     background: var(--cswp-surface-strong);
     transition: border-color 0.15s ease, background 0.15s ease;
 }
-
 #cswp_settings .cswp_set_toggle {
     cursor: pointer;
 }
-
 #cswp_settings .cswp_set_row:hover {
     border-color: color-mix(in srgb, var(--cswp-accent) 40%, var(--cswp-border) 60%);
 }
-
 #cswp_settings .cswp_set_row:has(input:checked) {
     border-color: color-mix(in srgb, var(--cswp-accent) 55%, var(--cswp-border) 45%);
     background: color-mix(in srgb, var(--cswp-accent) 12%, var(--cswp-surface-strong) 88%);
 }
-
 #cswp_settings .cswp_set_text {
     display: flex;
     flex-direction: column;
@@ -768,35 +510,26 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     flex: 1 1 auto;
     min-width: 0;
 }
-
 #cswp_settings .cswp_set_label {
     font-size: 0.9em;
     line-height: 1.35;
 }
-
 #cswp_settings .cswp_set_desc {
     font-size: 0.76em;
     line-height: 1.4;
     color: var(--cswp-muted);
 }
-
-#cswp_settings .cswp_set_desc {
-    font-size: 0.76em;
-    line-height: 1.4;
-    color: var(--cswp-muted);
-}
-
 #cswp_settings .cswp_set_row input[type="checkbox"] {
     flex: 0 0 auto;
     width: 16px;
     height: 16px;
     accent-color: var(--cswp-accent);
 }
-
 #cswp_settings .cswp_set_control {
     flex: 0 0 auto;
     width: auto;
     min-width: 120px;
+    margin: 0;
     padding: 4px 8px;
     border: 1px solid var(--cswp-border);
     border-radius: 6px;
@@ -804,21 +537,15 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     color: var(--cswp-text);
     font-size: 0.85em;
 }
-
-#cswp_settings .cswp--hotkeyInput {
-    font-family: monospace;
+#cswp_settings select.cswp_set_control {
     cursor: pointer;
-    user-select: none;
-    text-align: center;
 }
-
-#cswp_settings .cswp--hotkeyInput.cswp--recording {
-    background: var(--cswp-accent);
-    color: #fff;
+#cswp_settings .cswp_set_control:focus {
+    outline: none;
+    border-color: var(--cswp-accent);
 }
-
 @container cswp-settings (max-width: 360px) {
-    #cswp_settings .cswp_set_row {
+    #cswp_settings .cswp_set_row:not(.cswp_set_toggle) {
         align-items: stretch;
         flex-direction: column;
         gap: 8px;
@@ -826,158 +553,49 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     #cswp_settings .cswp_set_control {
         width: 100%;
     }
-    #cswp_settings .cswp_set_toggle {
-        flex-direction: row;
-        align-items: center;
-    }
 }
 
-/* ============ Chat preview tooltip ============ */
-.cswp--preview {
-    position: fixed;
-    max-width: 320px;
-    padding: 8px 12px;
-    background: var(--SmartThemeBlurTintColor, #222);
-    border: 1px solid var(--SmartThemeBorderColor, #444);
-    border-radius: 6px;
-    color: var(--SmartThemeBodyColor, #ddd);
-    font-size: 12px;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
-    z-index: 10002;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 120ms;
-}
-.cswp--preview.cswp--previewVisible { opacity: 1; }
-.cswp--previewTitle {
-    font-weight: 600;
-    margin-bottom: 4px;
-    font-size: 11px;
-    opacity: 0.7;
-}
-.cswp--previewSnippet {
-    line-height: 1.4;
-    max-height: 64px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-/* ============================================================
- * MOBILE / TOUCH SUPPORT
- * ============================================================ */
-
-/* ============ Floating action button (FAB) ============ */
-.cswp--fab {
-    position: fixed;
-    right: 16px;
-    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-    width: 52px;
-    height: 52px;
-    border-radius: 50%;
-    border: 1px solid var(--SmartThemeBorderColor, rgba(255, 255, 255, 0.2));
-    background: var(--SmartThemeQuoteColor, #3a5a5a);
-    color: var(--SmartThemeBodyColor, #fff);
-    font-size: 20px;
-    cursor: pointer;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
-    z-index: 9999;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    touch-action: none;
-    user-select: none;
-    -webkit-tap-highlight-color: transparent;
-    transition: transform 120ms, box-shadow 120ms, background 120ms;
-}
-.cswp--fab:active {
-    transform: scale(0.92);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-}
-.cswp--fab:hover {
-    background: var(--SmartThemeQuoteColor, #4a6a6a);
-}
-.cswp--fab.cswp--fabActive {
-    background: var(--SmartThemeEmColor, #a55);
-    z-index: 10002; /* above palette overlay */
-}
-.cswp--fab.cswp--fabActive:hover {
-    background: var(--SmartThemeEmColor, #b66);
-}
-.cswp--fab i { pointer-events: none; }
-
-/* ============ Mobile palette ============ */
-.cswp--paletteOverlay.cswp--paletteMobile {
-    padding-top: 0;
-    align-items: stretch;
-}
-.cswp--paletteOverlay.cswp--paletteMobile > .cswp--palette {
-    width: 100%;
-    max-width: 100%;
-    max-height: 100vh;
-    height: 100vh;
-    border-radius: 0;
-    border: none;
-    padding-top: env(safe-area-inset-top, 0px);
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-.cswp--paletteOverlay.cswp--paletteMobile .cswp--paletteInput {
-    font-size: 16px; /* prevents iOS zoom-on-focus */
-}
-.cswp--paletteOverlay.cswp--paletteMobile .cswp--paletteItem {
-    padding: 12px 16px;
-    min-height: 48px;
-}
-.cswp--paletteOverlay.cswp--paletteMobile .cswp--paletteItemIcon {
-    width: 40px;
-    min-width: 40px;
-    font-size: 16px;
-}
-.cswp--paletteOverlay.cswp--paletteMobile .cswp--paletteItemTitle {
-    font-size: 15px;
-}
-.cswp--paletteOverlay.cswp--paletteMobile .cswp--paletteFooter {
-    display: none; /* keyboard hints are meaningless on touch */
-}
-
-/* Safety: on landscape phones, keep the modal centered but full-width */
-@media (max-width: 768px) and (orientation: landscape) {
-    .cswp--paletteOverlay.cswp--paletteMobile > .cswp--palette {
-        max-height: 100vh;
-    }
-}
-
-/* ============ Mobile quick menu ============ */
+/* ============ Touch and narrow screens ============ */
 @media (max-width: 768px), (pointer: coarse) {
-    .cswp--ctxBlocker > .cswp--ctxMenu {
-        min-width: 82vw;
-        max-width: 92vw;
+    .cswp--ctxMenu {
         left: 4vw !important;
-        right: 4vw;
-        max-height: 72vh;
+        width: 92vw;
+        min-width: 0;
+        max-width: 92vw;
+        max-height: min(72vh, calc(100% - var(--cswp--y)));
     }
-    /* Grid menus take the full mobile width too (overrides the desktop
-       width clamp), so column math is based on the real viewport. */
-    .cswp--ctxBlocker > .cswp--ctxMenu:has(.cswp--ctxList[data-cswp-layout="grid"]) {
+    .cswp--ctxMenu[data-cswp-nav="side"] {
+        max-height: min(72vh, var(--cswp--y));
+    }
+    .cswp--ctxMenu:has(.cswp--ctxList[data-cswp-layout="grid"]) {
         width: 92vw;
         max-width: 92vw;
-        min-width: 0;
     }
-
-    .cswp--ctxSearch input {
-        font-size: 16px; /* prevent iOS zoom */
-        padding: 10px 12px;
+    .cswp--search input {
+        font-size: 16px;
+        padding: 9px 30px 9px 10px;
+    }
+    .cswp--closeBtn {
+        width: 36px;
+        height: 36px;
+    }
+    .cswp--clearBtn {
+        width: 28px;
+        height: 28px;
     }
     .cswp--ctxTag {
-        padding: 7px 13px;
-        font-size: 12px;
         min-height: 34px;
+        padding: 6px 12px;
+        font-size: 12px;
     }
-    .cswp--ctxTagsTrack {
-        gap: 7px;
-        padding: 8px 12px;
+    .cswp--ctxTags {
+        gap: 6px;
     }
-
-    /* —— List layout: larger touch rows —— */
+    .cswp--ctxSectionClear {
+        width: 28px;
+        height: 28px;
+        font-size: 12px;
+    }
     .cswp--ctxList[data-cswp-layout="list"] .cswp--ctxItem {
         padding: 10px 14px;
         min-height: 48px;
@@ -985,13 +603,19 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     }
     .cswp--ctxList[data-cswp-layout="list"] .cswp--ctxAvatar {
         width: 42px;
-        min-width: 42px;
+        height: 42px;
     }
     .cswp--ctxList[data-cswp-layout="list"] .cswp--ctxName {
         font-size: 14px;
     }
-
-    /* —— Grid layout: slightly larger tiles for touch —— */
+    .cswp--ctxList[data-cswp-layout="list"][data-cswp-density="compact"] .cswp--ctxItem {
+        padding: 6px 14px;
+        min-height: 40px;
+    }
+    .cswp--ctxList[data-cswp-layout="list"][data-cswp-density="compact"] .cswp--ctxAvatar {
+        width: 32px;
+        height: 32px;
+    }
     .cswp--ctxList[data-cswp-layout="grid"] {
         grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
         gap: 6px;
@@ -1018,10 +642,6 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
     .cswp--ctxList[data-cswp-layout="grid"][data-cswp-density="compact"] .cswp--ctxName {
         font-size: 11px;
     }
-}
-
-/* ============ Mobile settings panel ============ */
-@media (max-width: 768px), (pointer: coarse) {
     #cswp_settings .cswp_set_row {
         min-height: 44px;
     }
@@ -1030,44 +650,20 @@ body.cswp--nonDiscord .cswp--ctxBlocker > .cswp--ctxMenu {
         height: 20px;
     }
     #cswp_settings .cswp_set_control {
-        font-size: 16px;
-        padding: 8px 10px;
         min-height: 40px;
+        padding: 8px 10px;
+        font-size: 16px;
     }
 }
 
-/* ============ Mobile preview tooltip ============ */
-@media (max-width: 768px), (pointer: coarse) {
-    .cswp--preview {
-        max-width: 92vw;
-        left: 4vw !important;
-        right: 4vw;
-        font-size: 13px;
-        padding: 12px 14px;
+@media (prefers-reduced-motion: reduce) {
+    .cswp--icon,
+    .cswp--ctxItem,
+    .cswp--ctxTag,
+    .cswp--closeBtn,
+    .cswp--clearBtn,
+    .cswp--ctxSectionClear,
+    #cswp_settings .cswp_set_row {
+        transition: none;
     }
-    .cswp--previewSnippet {
-        max-height: 120px;
-    }
-}
-
-/* ============ Utility: hide hover-only elements on touch ============ */
-@media (hover: none) {
-    .cswp--paletteFooter {
-        font-size: 9px;
-    }
-}
-
-/* ============ Select styling (settings) ============ */
-#cswp_settings select {
-    padding: 4px 8px;
-    border: 1px solid var(--SmartThemeBorderColor, #444);
-    border-radius: 4px;
-    background: rgba(0, 0, 0, 0.25);
-    color: var(--SmartThemeBodyColor, #eee);
-    font-size: 13px;
-    cursor: pointer;
-}
-#cswp_settings select:focus {
-    outline: none;
-    border-color: var(--SmartThemeQuoteColor, #7aa);
 }

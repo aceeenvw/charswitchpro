@@ -1,9 +1,0 @@
-.DS_Store
-Thumbs.db
-*.swp
-*.swo
-*.bak
-*~
-node_modules/
-.idea/
-.vscode/
