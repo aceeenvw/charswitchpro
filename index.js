@@ -2,9 +2,9 @@ import { characters, event_types, eventSource, this_chid } from '../../../../scr
 import { groups, selected_group } from '../../../group-chats.js';
 import { avatarNode, avatarSources, bumpAvatar } from './avatar.js';
 import { mountSettings, unmountSettings } from './settings.js';
-import { buildTag, getSettings, loadSettings } from './store.js';
+import { buildTag, getSettings, loadSettings, rememberRecent } from './store.js';
 
-const VERSION = '3.0.2';
+const VERSION = '3.0.3';
 const TRIGGER_SELECTOR = '#rightNavHolder > .drawer-toggle';
 const LONG_PRESS_MS = 300;
 const MOVE_TOLERANCE = 10;
@@ -15,7 +15,7 @@ let sideNav = null;
 let lifecycle = null;
 let menuModule;
 
-const currentEntity = () => characters[this_chid] ?? groups.find(g => g.id === selected_group) ?? null;
+const currentKey = () => selected_group ?? characters[this_chid]?.avatar;
 
 /** Side-nav themes set --nav-bar-width; the menu then opens upward beside the bar. */
 function checkNav() {
@@ -30,7 +30,7 @@ function checkNav() {
 function refreshIcon() {
     if (!trigger) return;
     const { showAvatar, avatarShape } = getSettings();
-    const entity = showAvatar ? currentEntity() : null;
+    const entity = showAvatar && (selected_group ? groups.find(g => g.id === selected_group) : characters[this_chid]);
     trigger.classList.toggle('cswp--char', !!entity);
     trigger.classList.toggle('cswp--circle', avatarShape === 'circle');
     if (!entity) {
@@ -61,7 +61,7 @@ async function openMenu(signal) {
     }
     if (signal.aborted || document.hidden || !trigger?.isConnected) return;
     checkNav();
-    menuModule.openQuickMenu(trigger, currentEntity(), sideNav);
+    menuModule.openQuickMenu(trigger, currentKey(), sideNav);
 }
 
 function bindTrigger(el, signal) {
@@ -105,6 +105,11 @@ function bindTrigger(el, signal) {
     signal.addEventListener('abort', cancel);
 }
 
+function onChatChanged() {
+    rememberRecent(currentKey());
+    refreshIcon();
+}
+
 function onCharacterEdited(event) {
     bumpAvatar(event?.detail?.character?.avatar);
     refreshIcon();
@@ -115,7 +120,7 @@ function onSettingChanged(key) {
 }
 
 const EVENTS = [
-    [event_types.CHAT_CHANGED, refreshIcon],
+    [event_types.CHAT_CHANGED, onChatChanged],
     [event_types.GROUP_UPDATED, refreshIcon],
     [event_types.CHARACTER_EDITED, onCharacterEdited],
     [event_types.SETTINGS_UPDATED, checkNav],
@@ -134,7 +139,7 @@ function init() {
     for (const [name, handler] of EVENTS) eventSource.on(name, handler);
 
     checkNav();
-    refreshIcon();
+    onChatChanged();
     mountSettings(onSettingChanged);
 }
 

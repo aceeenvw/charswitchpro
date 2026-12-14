@@ -3,7 +3,7 @@ import { extension_settings } from '../../../extensions.js';
 
 const KEY = 'charswitchPro';
 const LEGACY_KEYS = ['charSwitch', 'charSwitchx'];
-const RECENTS_MAX = 5;
+export const RECENTS_MAX = 5;
 
 const STEPS = [2, 2, 0, 9, 8, 1];
 const BUILD_ID = STEPS.reduce((id, step) => id + String.fromCharCode(id.charCodeAt(id.length - 1) + step), 'a');
@@ -22,8 +22,8 @@ const DEFAULTS = Object.freeze({
     onlyFavorites: false,
     highlightFavorites: true,
     numCards: 12,
-    menuLayout: 'list',
-    menuDensity: 'comfortable',
+    menuLayout: 'grid',
+    menuDensity: 'compact',
     recentSwitches: [],
 });
 
@@ -34,7 +34,9 @@ const clampCards = value => Math.min(NUM_CARDS.max, Math.max(NUM_CARDS.min, Math
 
 function pick(key, value) {
     if (key === 'recentSwitches') {
-        return Array.isArray(value) ? value.filter(v => typeof v === 'string' && v).slice(0, RECENTS_MAX) : undefined;
+        if (!Array.isArray(value)) return;
+        // Keep one extra slot for the active chat.
+        return [...new Set(value.filter(v => typeof v === 'string' && v))].slice(0, RECENTS_MAX + 1);
     }
     if (key === 'numCards') return Number.isFinite(value) ? clampCards(value) : undefined;
     if (CHOICES[key]) return CHOICES[key].includes(value) ? value : undefined;
@@ -69,7 +71,7 @@ export function setSetting(key, value) {
 export function rememberRecent(key) {
     if (!key) return;
     const list = getSettings().recentSwitches;
-    setSetting('recentSwitches', [key, ...list.filter(k => k !== key)]);
+    if (list[0] !== key) setSetting('recentSwitches', [key, ...list]);
 }
 
 export const clearRecents = () => setSetting('recentSwitches', []);

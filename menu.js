@@ -8,12 +8,12 @@ import { groups, openGroupById } from '../../../group-chats.js';
 import { tag_map, tags as allTags } from '../../../tags.js';
 import { avatarNode, avatarSources } from './avatar.js';
 import { t } from './i18n.js';
-import { clearRecents, getSettings, rememberRecent } from './store.js';
+import { RECENTS_MAX, clearRecents, getSettings } from './store.js';
 
 const TAGS_MAX = 40;
 const MENU_GRACE_MS = 800;
 
-const entityKey = entity => entity?.avatar ?? entity?.id;
+const entityKey = entity => entity.members ? entity.id : entity.avatar;
 const isFav = entity => entity.fav === true || entity.fav === 'true';
 
 let menu = null;
@@ -78,32 +78,35 @@ function highlighted(text, indices) {
 }
 
 function menuEntries(currentKey, { onlyFavorites, showFavorites, recentSwitches }) {
-    const all = [...characters, ...groups];
-    const pool = all.filter(e => entityKey(e) !== currentKey && (!onlyFavorites || isFav(e)));
+    const recent = new Map(recentSwitches.map(key => [key, null]));
+    const pool = [];
+    for (const collection of [characters, groups]) {
+        for (const entity of collection) {
+            const key = entityKey(entity);
+            if (key === currentKey || (onlyFavorites && !isFav(entity))) continue;
+            if (recent.has(key)) recent.set(key, entity);
+            pool.push(entity);
+        }
+    }
     pool.sort((a, b) => {
         if (showFavorites && isFav(a) !== isFav(b)) return isFav(a) ? -1 : 1;
         return (b.date_last_chat ?? 0) - (a.date_last_chat ?? 0);
     });
-    const recents = recentSwitches
-        .filter(key => key !== currentKey)
-        .map(key => all.find(e => entityKey(e) === key))
-        .filter(Boolean);
+    const recents = [...recent.values()].filter(Boolean).slice(0, RECENTS_MAX);
     return { pool, recents };
 }
 
-async function switchTo(entity) {
+function switchTo(entity) {
     if (entity.members) {
         setActiveCharacter(null);
         setActiveGroup(entity.id);
-        await openGroupById(entity.id);
-    } else {
-        const index = characters.indexOf(entity);
-        if (index < 0) return;
-        setActiveCharacter(index);
-        setActiveGroup(null);
-        await selectCharacterById(index);
+        return openGroupById(entity.id);
     }
-    rememberRecent(entityKey(entity));
+    const index = characters.indexOf(entity);
+    if (index < 0) return;
+    setActiveCharacter(index);
+    setActiveGroup(null);
+    return selectCharacterById(index);
 }
 
 function buildItem(entity, indices) {
@@ -122,7 +125,6 @@ function buildItem(entity, indices) {
 function sectionHeader(label, onClear) {
     const header = el('li', 'cswp--ctxSectionHeader', label);
     if (onClear) {
-        header.classList.add('cswp--ctxSectionHeaderAction');
         header.append(iconButton('cswp--ctxSectionClear', t('clearRecent'), 'fa-xmark', onClear));
     } else {
         header.setAttribute('aria-hidden', 'true');
@@ -136,15 +138,6 @@ function renderList(list, entries, query) {
     const pool = activeTag ? entries.pool.filter(e => (tag_map[entityKey(e)] ?? []).includes(activeTag)) : entries.pool;
 
     const rows = [];
-    if (!needle && !activeTag && entries.recents.length) {
-        rows.push(sectionHeader(t('recent'), () => {
-            clearRecents();
-            entries.recents.length = 0;
-            renderList(list, entries, query);
-        }));
-        rows.push(...entries.recents.map(e => buildItem(e)));
-        if (pool.length) rows.push(sectionHeader(t('all')));
-    }
     if (needle) {
         const matches = [];
         for (const entity of pool) {
@@ -154,7 +147,22 @@ function renderList(list, entries, query) {
         matches.sort((a, b) => b.match.score - a.match.score);
         for (const { entity, match } of matches.slice(0, numCards * 2)) rows.push(buildItem(entity, match.indices));
     } else {
-        for (const entity of pool.slice(0, numCards)) rows.push(buildItem(entity));
+        const recents = activeTag ? [] : entries.recents;
+        if (recents.length) {
+            rows.push(sectionHeader(t('recent'), () => {
+                clearRecents();
+                recents.length = 0;
+                renderList(list, entries, query);
+            }));
+            for (const entity of recents) rows.push(buildItem(entity));
+            if (pool.length > recents.length) rows.push(sectionHeader(t('all')));
+        }
+        let shown = 0;
+        for (const entity of pool) {
+            if (recents.includes(entity)) continue;
+            rows.push(buildItem(entity));
+            if (++shown === numCards) break;
+        }
     }
 
     if (!rows.length) rows.push(el('li', 'cswp--ctxEmpty', t('noResults')));
@@ -243,24 +251,10 @@ function onKeydown(event, list) {
     }
 }
 
-function placeMenu(box, trigger, sideNav) {
-    const rect = trigger.getBoundingClientRect();
-    box.style.setProperty('--cswp--y', `${rect.bottom}px`);
-    if (sideNav) {
-        box.style.left = 'var(--nav-bar-width)';
-        return;
-    }
-    const width = getSettings().menuLayout === 'grid' ? 440 : 360;
-    const margin = 12;
-    const left = Math.min(rect.left, Math.max(margin, window.innerWidth - width - margin));
-    box.style.left = `${left}px`;
-    box.style.setProperty('--cswp--menuLeft', `${left}px`);
-}
-
-export function openQuickMenu(trigger, current, sideNav) {
+export function openQuickMenu(trigger, currentKey, sideNav) {
     if (menu) return;
     const settings = getSettings();
-    const entries = menuEntries(entityKey(current), settings);
+    const entries = menuEntries(currentKey, settings);
 
     const openedAt = performance.now();
     const blocker = el('div', 'cswp--ctxBlocker');
@@ -274,7 +268,9 @@ export function openQuickMenu(trigger, current, sideNav) {
 
     const box = el('div', 'cswp--ctxMenu');
     box.dataset.cswpNav = sideNav ? 'side' : 'top';
-    placeMenu(box, trigger, sideNav);
+    const rect = trigger.getBoundingClientRect();
+    box.style.setProperty('--cswp--x', `${rect.left}px`);
+    box.style.setProperty('--cswp--y', `${rect.bottom}px`);
     box.addEventListener('click', event => event.stopPropagation());
 
     const list = el('ul', 'cswp--ctxList');
