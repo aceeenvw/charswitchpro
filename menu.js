@@ -120,8 +120,7 @@ function buildItem(entity, indices) {
 }
 
 function sectionHeader(label, onClear) {
-    const header = el('li', 'cswp--ctxSectionHeader');
-    header.append(el('span', 'cswp--ctxSectionLabel', label));
+    const header = el('li', 'cswp--ctxSectionHeader', label);
     if (onClear) {
         header.classList.add('cswp--ctxSectionHeaderAction');
         header.append(iconButton('cswp--ctxSectionClear', t('clearRecent'), 'fa-xmark', onClear));
@@ -186,12 +185,9 @@ function buildTags(onChange) {
         }
         chip.append(el('span', 'cswp--ctxTagLabel', tag.name));
         chip.addEventListener('click', () => {
+            track.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
             activeTag = activeTag === tag.id ? null : tag.id;
-            for (const other of track.children) {
-                const on = other === chip && activeTag !== null;
-                other.classList.toggle('cswp--tagActive', on);
-                other.setAttribute('aria-pressed', String(on));
-            }
+            if (activeTag !== null) chip.setAttribute('aria-pressed', 'true');
             onChange();
         });
         track.append(chip);
@@ -252,7 +248,6 @@ function placeMenu(box, trigger, sideNav) {
     box.style.setProperty('--cswp--y', `${rect.bottom}px`);
     if (sideNav) {
         box.style.left = 'var(--nav-bar-width)';
-        box.style.setProperty('--cswp--menuLeft', '0px');
         return;
     }
     const width = getSettings().menuLayout === 'grid' ? 440 : 360;

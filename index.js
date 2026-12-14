@@ -4,7 +4,7 @@ import { avatarNode, avatarSources, bumpAvatar } from './avatar.js';
 import { mountSettings, unmountSettings } from './settings.js';
 import { buildTag, getSettings, loadSettings } from './store.js';
 
-const VERSION = '3.0.1';
+const VERSION = '3.0.2';
 const TRIGGER_SELECTOR = '#rightNavHolder > .drawer-toggle';
 const LONG_PRESS_MS = 300;
 const MOVE_TOLERANCE = 10;
@@ -67,6 +67,7 @@ async function openMenu(signal) {
 function bindTrigger(el, signal) {
     let timer = 0, startX = 0, startY = 0, fired = false;
     const cancel = () => { clearTimeout(timer); timer = 0; };
+    el.addEventListener('selectstart', event => event.preventDefault(), { signal });
     el.addEventListener('contextmenu', event => {
         event.preventDefault();
         if (timer) {
