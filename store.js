@@ -30,7 +30,7 @@ const DEFAULTS = Object.freeze({
 export const NUM_CARDS = { min: 3, max: 100 };
 
 const isObject = value => value && typeof value === 'object' && !Array.isArray(value);
-export const clampCards = value => Math.min(NUM_CARDS.max, Math.max(NUM_CARDS.min, Math.round(value)));
+const clampCards = value => Math.min(NUM_CARDS.max, Math.max(NUM_CARDS.min, Math.round(value)));
 
 function pick(key, value) {
     if (key === 'recentSwitches') {

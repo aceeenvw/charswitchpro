@@ -13,13 +13,12 @@ import { clearRecents, getSettings, rememberRecent } from './store.js';
 const TAGS_MAX = 40;
 const MENU_GRACE_MS = 800;
 
-export const entityKey = entity => entity?.avatar ?? entity?.id;
+const entityKey = entity => entity?.avatar ?? entity?.id;
 const isFav = entity => entity.fav === true || entity.fav === 'true';
 
 let menu = null;
-let entities = new WeakMap();
+const entities = new WeakMap();
 let activeTag = null;
-let currentKey = null;
 
 function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -43,20 +42,19 @@ function iconButton(className, label, icon, onClick) {
 }
 
 function fuzzy(needle, haystack) {
-    const n = needle.toLowerCase();
     const h = haystack.toLowerCase();
-    const at = h.indexOf(n);
-    if (at >= 0) return { score: 1000 - at, indices: Array.from(n, (_, k) => at + k) };
+    const at = h.indexOf(needle);
+    if (at >= 0) return { score: 1000 - at, indices: Array.from(needle, (_, k) => at + k) };
     let ni = 0, score = 0, last = -2;
     const indices = [];
-    for (let i = 0; i < h.length && ni < n.length; i++) {
-        if (h[i] !== n[ni]) continue;
+    for (let i = 0; i < h.length && ni < needle.length; i++) {
+        if (h[i] !== needle[ni]) continue;
         indices.push(i);
         score += i - last === 1 ? 5 : 1;
         last = i;
         ni++;
     }
-    if (ni !== n.length) return null;
+    if (ni !== needle.length) return null;
     return { score: score - (h.length - last) * 0.1, indices };
 }
 
@@ -79,22 +77,18 @@ function highlighted(text, indices) {
     return out;
 }
 
-function compareEntities(a, b) {
-    if (getSettings().showFavorites && isFav(a) !== isFav(b)) return isFav(a) ? -1 : 1;
-    return (b.date_last_chat ?? 0) - (a.date_last_chat ?? 0);
-}
-
-function entityPool() {
-    const { onlyFavorites } = getSettings();
-    return [...characters, ...groups].filter(e => entityKey(e) !== currentKey && (!onlyFavorites || isFav(e)));
-}
-
-function recentEntities() {
+function menuEntries(currentKey, { onlyFavorites, showFavorites, recentSwitches }) {
     const all = [...characters, ...groups];
-    return getSettings().recentSwitches
+    const pool = all.filter(e => entityKey(e) !== currentKey && (!onlyFavorites || isFav(e)));
+    pool.sort((a, b) => {
+        if (showFavorites && isFav(a) !== isFav(b)) return isFav(a) ? -1 : 1;
+        return (b.date_last_chat ?? 0) - (a.date_last_chat ?? 0);
+    });
+    const recents = recentSwitches
         .filter(key => key !== currentKey)
         .map(key => all.find(e => entityKey(e) === key))
         .filter(Boolean);
+    return { pool, recents };
 }
 
 async function switchTo(entity) {
@@ -112,14 +106,14 @@ async function switchTo(entity) {
     rememberRecent(entityKey(entity));
 }
 
-function buildItem(entity, indices = []) {
+function buildItem(entity, indices) {
     const name = entity.name ?? '';
     const item = el('li', 'cswp--ctxItem');
     item.setAttribute('role', 'button');
     item.title = t('switchTo', { name });
     if (getSettings().highlightFavorites && isFav(entity)) item.classList.add('cswp--fav');
     const label = el('span', 'cswp--ctxName');
-    label.append(highlighted(name, indices));
+    label.append(indices ? highlighted(name, indices) : name);
     item.append(avatarNode(avatarSources(entity), 'cswp--ctxAvatar'), label);
     entities.set(item, entity);
     return item;
@@ -137,28 +131,32 @@ function sectionHeader(label, onClear) {
     return header;
 }
 
-function renderList(list, query) {
+function renderList(list, entries, query) {
     const { numCards } = getSettings();
-    const needle = query.trim();
-    let pool = entityPool();
-    if (activeTag) pool = pool.filter(e => (tag_map[entityKey(e)] ?? []).includes(activeTag));
+    const needle = query.trim().toLowerCase();
+    const pool = activeTag ? entries.pool.filter(e => (tag_map[entityKey(e)] ?? []).includes(activeTag)) : entries.pool;
 
-    const ranked = needle
-        ? pool.map(e => ({ e, m: fuzzy(needle, e.name ?? '') }))
-            .filter(r => r.m)
-            .sort((a, b) => b.m.score - a.m.score)
-            .slice(0, numCards * 2)
-            .map(r => buildItem(r.e, r.m.indices))
-        : pool.sort(compareEntities).slice(0, numCards).map(e => buildItem(e));
-
-    const recents = needle || activeTag ? [] : recentEntities();
     const rows = [];
-    if (recents.length) {
-        rows.push(sectionHeader(t('recent'), () => { clearRecents(); renderList(list, query); }));
-        rows.push(...recents.map(e => buildItem(e)));
-        if (ranked.length) rows.push(sectionHeader(t('all')));
+    if (!needle && !activeTag && entries.recents.length) {
+        rows.push(sectionHeader(t('recent'), () => {
+            clearRecents();
+            entries.recents.length = 0;
+            renderList(list, entries, query);
+        }));
+        rows.push(...entries.recents.map(e => buildItem(e)));
+        if (pool.length) rows.push(sectionHeader(t('all')));
     }
-    rows.push(...ranked);
+    if (needle) {
+        const matches = [];
+        for (const entity of pool) {
+            const match = fuzzy(needle, entity.name ?? '');
+            if (match) matches.push({ entity, match });
+        }
+        matches.sort((a, b) => b.match.score - a.match.score);
+        for (const { entity, match } of matches.slice(0, numCards * 2)) rows.push(buildItem(entity, match.indices));
+    } else {
+        for (const entity of pool.slice(0, numCards)) rows.push(buildItem(entity));
+    }
 
     if (!rows.length) rows.push(el('li', 'cswp--ctxEmpty', t('noResults')));
     list.replaceChildren(...rows);
@@ -264,12 +262,10 @@ function placeMenu(box, trigger, sideNav) {
     box.style.setProperty('--cswp--menuLeft', `${left}px`);
 }
 
-export function openQuickMenu(trigger, key, sideNav) {
-    if (menu || !trigger) return;
-    currentKey = key;
-    activeTag = null;
-    entities = new WeakMap();
+export function openQuickMenu(trigger, current, sideNav) {
+    if (menu) return;
     const settings = getSettings();
+    const entries = menuEntries(entityKey(current), settings);
 
     const openedAt = performance.now();
     const blocker = el('div', 'cswp--ctxBlocker');
@@ -297,17 +293,18 @@ export function openQuickMenu(trigger, key, sideNav) {
         switchTo(entity);
     });
 
-    const { wrap, input } = buildSearch(value => renderList(list, value));
-    const tagBar = buildTags(() => renderList(list, input.value));
+    const render = value => renderList(list, entries, value);
+    const { wrap, input } = buildSearch(render);
+    const tagBar = buildTags(() => render(input.value));
     const bar = el('div', 'cswp--ctxBar');
     bar.append(wrap, ...(tagBar ? [tagBar] : []), iconButton('cswp--closeBtn', t('close'), 'fa-xmark', closeQuickMenu));
     input.addEventListener('keydown', event => onKeydown(event, list));
 
     box.append(bar, list);
     blocker.append(box);
-    menu = blocker;
-    renderList(list, '');
+    render('');
     document.body.append(blocker);
+    menu = blocker;
     if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) input.focus({ preventScroll: true });
 }
 
@@ -316,5 +313,3 @@ export function closeQuickMenu() {
     menu = null;
     activeTag = null;
 }
-
-export const isMenuOpen = () => !!menu;

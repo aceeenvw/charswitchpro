@@ -12,7 +12,7 @@ https://github.com/aceeenvw/charswitchpro
 
 ## Using the menu
 
-1. Right-click the character drawer icon, or long-press it on a touch screen.
+1. Right-click the character drawer icon, or hold it for 300 ms on a touch screen. A short tap opens the regular drawer.
 2. Pick a character or group from the list. **Recently switched** at the top keeps your last 5, and **×** clears it.
 3. Type in the search field to filter by name, or tap a tag beside it to show only that tag. Swipe the tags sideways when they don't fit.
 

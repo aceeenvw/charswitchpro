@@ -1,19 +1,19 @@
 import { characters, event_types, eventSource, this_chid } from '../../../../script.js';
 import { groups, selected_group } from '../../../group-chats.js';
 import { avatarNode, avatarSources, bumpAvatar } from './avatar.js';
-import { closeQuickMenu, entityKey, isMenuOpen, openQuickMenu } from './menu.js';
 import { mountSettings, unmountSettings } from './settings.js';
 import { buildTag, getSettings, loadSettings } from './store.js';
 
-const VERSION = '3.0.0';
+const VERSION = '3.0.1';
 const TRIGGER_SELECTOR = '#rightNavHolder > .drawer-toggle';
-const LONG_PRESS_MS = 450;
+const LONG_PRESS_MS = 300;
 const MOVE_TOLERANCE = 10;
 
 let trigger = null;
 let badge = null;
 let sideNav = null;
 let lifecycle = null;
+let menuModule;
 
 const currentEntity = () => characters[this_chid] ?? groups.find(g => g.id === selected_group) ?? null;
 
@@ -52,16 +52,29 @@ function refreshIcon() {
     if (!badge.isConnected) trigger.append(badge);
 }
 
-function openMenu(event) {
-    event?.preventDefault();
-    if (isMenuOpen()) return;
+async function openMenu(signal) {
+    try {
+        menuModule ??= await import('./menu.js');
+    } catch (error) {
+        console.error('[CharSwitch Pro] Could not load the quick menu.', error);
+        return;
+    }
+    if (signal.aborted || document.hidden || !trigger?.isConnected) return;
     checkNav();
-    openQuickMenu(trigger, entityKey(currentEntity()), sideNav);
+    menuModule.openQuickMenu(trigger, currentEntity(), sideNav);
 }
 
-function attachLongPress(el, signal) {
+function bindTrigger(el, signal) {
     let timer = 0, startX = 0, startY = 0, fired = false;
     const cancel = () => { clearTimeout(timer); timer = 0; };
+    el.addEventListener('contextmenu', event => {
+        event.preventDefault();
+        if (timer) {
+            cancel();
+            fired = true;
+        }
+        openMenu(signal);
+    }, { signal });
     el.addEventListener('touchstart', event => {
         cancel();
         fired = false;
@@ -70,18 +83,23 @@ function attachLongPress(el, signal) {
         timer = setTimeout(() => {
             timer = 0;
             fired = true;
-            navigator.vibrate?.(12);
-            openMenu();
+            openMenu(signal);
+            try { navigator.vibrate?.(12); } catch { /* Haptics may be blocked. */ }
         }, LONG_PRESS_MS);
     }, { passive: true, signal });
     el.addEventListener('touchmove', event => {
-        const touch = event.touches[0];
-        if (timer && (Math.abs(touch.clientX - startX) > MOVE_TOLERANCE || Math.abs(touch.clientY - startY) > MOVE_TOLERANCE)) cancel();
+        if (!timer) return;
+        if (event.touches.length !== 1) return cancel();
+        const { clientX, clientY } = event.touches[0];
+        if (Math.abs(clientX - startX) > MOVE_TOLERANCE || Math.abs(clientY - startY) > MOVE_TOLERANCE) cancel();
     }, { passive: true, signal });
     el.addEventListener('touchend', event => {
         cancel();
-        if (fired) event.preventDefault();
-    }, { signal });
+        if (!fired) return;
+        fired = false;
+        if (event.cancelable) event.preventDefault();
+        event.stopPropagation();
+    }, { passive: false, signal });
     el.addEventListener('touchcancel', cancel, { signal });
     signal.addEventListener('abort', cancel);
 }
@@ -111,8 +129,7 @@ function init() {
     loadSettings();
 
     trigger.dataset.cswpBuild = buildTag(VERSION);
-    trigger.addEventListener('contextmenu', openMenu, { signal: lifecycle.signal });
-    attachLongPress(trigger, lifecycle.signal);
+    bindTrigger(trigger, lifecycle.signal);
     for (const [name, handler] of EVENTS) eventSource.on(name, handler);
 
     checkNav();
@@ -125,7 +142,7 @@ function cleanup() {
     lifecycle.abort();
     lifecycle = null;
     for (const [name, handler] of EVENTS) eventSource.removeListener(name, handler);
-    closeQuickMenu();
+    menuModule?.closeQuickMenu();
     unmountSettings();
     badge?.remove();
     badge = null;
@@ -142,4 +159,7 @@ jQuery(() => {
     init();
     if (!lifecycle) eventSource.once(event_types.APP_READY, init);
 });
-window.addEventListener('pagehide', cleanup, { once: true });
+window.addEventListener('pagehide', cleanup);
+window.addEventListener('pageshow', event => {
+    if (event.persisted) init();
+});
